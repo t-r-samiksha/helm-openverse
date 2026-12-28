@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useManagerGuard } from "../lib/useRole";
 
@@ -42,8 +43,8 @@ export default function ObservabilityPage() {
   async function load() {
     try {
       const [t, h] = await Promise.all([
-        fetch("/api/observability/traces?limit=50").then((r) => r.json()),
-        fetch("/api/observability/health").then((r) => r.json()),
+        apiFetch("/api/observability/traces?limit=50").then((r) => r.json()),
+        apiFetch("/api/observability/health").then((r) => r.json()),
       ]);
       setTraces((t.traces ?? []).slice().reverse());
       setStats(t.stats ?? null);

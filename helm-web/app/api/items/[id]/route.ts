@@ -1,5 +1,6 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { resolveDeadline } from "@/lib/deadline";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -79,6 +80,18 @@ export async function PATCH(
     }
 
     const itemId = (await params).id;
+
+    // Keep the calendar date in step with the words, or at-risk alerts would
+    // keep using the old deadline.
+    if ("deadline_raw" in updates && !("deadline_iso" in updates)) {
+      const { data: row } = await supabase
+        .from("items")
+        .select("meetings(date)")
+        .eq("id", itemId)
+        .maybeSingle();
+      const m = (Array.isArray(row?.meetings) ? row?.meetings[0] : row?.meetings) as { date?: string } | null;
+      updates.deadline_iso = resolveDeadline(updates.deadline_raw, m?.date || new Date());
+    }
     let { data, error } = await supabase
       .from("items")
       .update(updates)

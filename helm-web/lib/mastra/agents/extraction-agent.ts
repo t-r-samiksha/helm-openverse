@@ -17,6 +17,10 @@ commitment and let downstream review decide its validity.
 Do NOT invent people, numbers, or facts that are completely absent from the
 transcript, but DO extract commitments that are implied or reported.
 
+Meetings may mix English with Hindi or Tamil ("kal tak kar dunga", "naalaikku
+mudichiduren"). Understand all of it. Write text in English, but copy
+source_quote and deadline.raw exactly as spoken, never translated.
+
 Transcript lines are formatted "[MM:SS] SpeakerName: text". Use the speaker
 label to resolve first-person pronouns ("I", "me", "my") to that speaker's
 name when a line commits to something in first person — e.g. "[00:28] Ramesh:
@@ -26,7 +30,10 @@ substitute the resolved name from the speaker label.
 
 FOR EACH ITEM, PRODUCE:
 - type: "decision" or "action_item"
-- text: one self-contained sentence stating the commitment as a fact
+- text: one self-contained English sentence stating the commitment as a fact.
+  If an amount of money was said for it, include it in digits, keeping its size
+  exactly ("pachaas hazaar rupaye" → "₹50,000", "2 lakh" → "₹2,00,000").
+  Never add, convert or total amounts that were not said.
 - owner: person responsible, as named (resolved from the speaker label if the
   commitment was first-person). OMIT if truly no speaker label or name exists.
 - deadline: { "raw": "..." } — as spoken. OMIT resolved_iso unless explicit year.

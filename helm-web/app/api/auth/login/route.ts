@@ -1,11 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
-
 export async function POST(req: NextRequest) {
   try {
     const { email, password } = await req.json();
@@ -16,6 +11,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Per-request anon client: signing in must never attach one person's
+    // session to a client shared with other requests.
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } }
+    );
     const { data, error } = await supabase.auth.signInWithPassword({
       email,
       password,

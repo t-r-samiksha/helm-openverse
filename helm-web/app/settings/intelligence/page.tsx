@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -57,7 +58,7 @@ export default function IntelligencePage() {
 
   async function loadPrompts() {
     try {
-      const res = await fetch("/api/admin/prompts");
+      const res = await apiFetch("/api/admin/prompts");
       const data = await res.json();
       const list: AgentPrompt[] = data.agents ?? [];
       setAgents(list);
@@ -73,7 +74,7 @@ export default function IntelligencePage() {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch("/api/admin/learning?limit=20");
+        const res = await apiFetch("/api/admin/learning?limit=20");
         const data = await res.json();
         setAudit(
           (data.changes ?? []).map((c: ApiChange) => ({
@@ -102,7 +103,7 @@ export default function IntelligencePage() {
     setSavingPrompt(true);
     setPromptStatus(null);
     try {
-      const res = await fetch(`/api/admin/prompts/${selectedId}`, {
+      const res = await apiFetch(`/api/admin/prompts/${selectedId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prompt: promptText }),
@@ -126,7 +127,7 @@ export default function IntelligencePage() {
     setSavingPrompt(true);
     setPromptStatus(null);
     try {
-      const res = await fetch(`/api/admin/prompts/${selectedId}`, { method: "POST" });
+      const res = await apiFetch(`/api/admin/prompts/${selectedId}`, { method: "POST" });
       const data = await res.json();
       if (res.ok) {
         const def = data.prompt ?? selectedAgent?.default_prompt ?? "";

@@ -24,7 +24,7 @@ const inputSchema = z.object({ simulate_date: z.string().optional() });
 // Step 1 — fetch candidate items + a global status map for dependency checks.
 const fetchItemsStep = createStep({
   id: "fetch-items",
-  description: "Load high-trust, non-done action items and a status lookup",
+  description: "Load verified, unfinished action items and a status lookup",
   inputSchema,
   outputSchema: z.object({
     today: z.string(),
@@ -34,13 +34,14 @@ const fetchItemsStep = createStep({
   }),
   execute: async ({ inputData }) => {
     const supabase = supa();
-    const today = inputData.simulate_date || new Date().toISOString().split("T")[0];
+    const today = inputData.simulate_date || new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     const { data: items, error } = await supabase
       .from("items")
       .select("*")
       .eq("type", "action_item")
       .neq("status", "done")
-      .gte("trust_score", 0.85);
+      // Verified automatically OR accepted by a lead in review.
+      .eq("review_state", "auto");
     if (error) throw new Error(error.message);
     const { data: allItems } = await supabase.from("items").select("id, status");
     const statusPairs = (allItems || []).map((i: { id: string; status: string }) => [i.id, i.status] as [string, string]);
@@ -101,6 +102,12 @@ const evaluateStep = createStep({
           if (newStatus !== "blocked") newStatus = "at_risk";
           reasons.push(`No activity for ${daysSilent} days with deadline in ${daysUntil} days`);
         }
+      }
+
+      // Everything it was waiting on is finished: release it.
+      if (!newStatus && item.status === "blocked" && item.depends_on?.length > 0) {
+        newStatus = "open";
+        reasons.push("Everything it was waiting on is done");
       }
 
       if (newStatus && newStatus !== item.status) {

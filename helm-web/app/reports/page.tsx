@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useManagerGuard } from "../lib/useRole";
 
@@ -34,7 +35,7 @@ export default function ReportsPage() {
 
   async function load() {
     try {
-      const res = await fetch(`/api/reports/weekly?project_id=${PROJECT_ID}`);
+      const res = await apiFetch(`/api/reports/weekly?project_id=${PROJECT_ID}`);
       if (!res.ok) throw new Error("not ready");
       const data = await res.json();
       // The API returns the single most-recent report ({report: {...} | null}),
@@ -49,7 +50,7 @@ export default function ReportsPage() {
   async function generate() {
     setGenerating(true);
     try {
-      const res = await fetch("/api/reports/weekly/generate", {
+      const res = await apiFetch("/api/reports/weekly/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ project_id: PROJECT_ID }),

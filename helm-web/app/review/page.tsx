@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useManagerGuard } from "../lib/useRole";
 
@@ -108,7 +109,7 @@ export default function ReviewPage() {
   async function act(itemId: string, action: "accept" | "edit" | "discard", text?: string) {
     setActioning(itemId);
     try {
-      const res = await fetch("/api/review", {
+      const res = await apiFetch("/api/review", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ item_id: itemId, action, text }),
@@ -141,7 +142,7 @@ export default function ReviewPage() {
   async function assignOwner(item: Item, user: DirUser) {
     setActioning(item.id);
     try {
-      const res = await fetch(`/api/items/${item.id}`, {
+      const res = await apiFetch(`/api/items/${item.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -212,11 +213,11 @@ export default function ReviewPage() {
         {/* ── Page title ── */}
         <div className="mb-6">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-            Enkrypt trust review
+            Review queue
           </h2>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Items Enkrypt flagged during extraction. Accept the wording, edit it to
-            match the transcript, or discard if the item was hallucinated.
+            Items Helm could not fully prove from the transcript. Accept them, correct
+            the wording, or discard them.
           </p>
         </div>
 
@@ -241,9 +242,8 @@ export default function ReviewPage() {
                   Quarantined — {quarantined.length} item{quarantined.length !== 1 ? "s" : ""}
                 </h3>
                 <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">
-                  Enkrypt&apos;s adherence check found the item text is NOT supported by the source
-                  quote. Likely hallucinated or severely paraphrased. Discard unless you can
-                  correct the wording.
+                  The transcript does not support these, so they are kept out of search. Discard
+                  them unless you can correct the wording.
                 </p>
               </div>
             </div>
@@ -399,6 +399,10 @@ function ReviewCard({
         {item.owner && <span>👤 {item.owner}</span>}
         {item.deadline_raw && <span>🕐 {item.deadline_raw}</span>}
       </div>
+
+      {item.review_reason && (
+        <p className="mb-3 text-xs text-amber-300">Why it&apos;s here: {item.review_reason}</p>
+      )}
 
       {/* ── Source quote (always visible — this is the evidence) ── */}
       {item.source_quote && (

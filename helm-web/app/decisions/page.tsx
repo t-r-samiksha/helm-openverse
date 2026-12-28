@@ -27,7 +27,7 @@ export default function DecisionsPage() {
     const [decRes, meetRes, contraRes] = await Promise.all([
       supabase.from("items").select("*").eq("type", "decision").order("created_at", { ascending: false }),
       supabase.from("meetings").select("id, title, date"),
-      supabase.from("contradictions").select("*"),
+      supabase.from("contradictions").select("*").order("detected_at", { ascending: false }),
     ]);
     if (decRes.error) {
       setError(decRes.error.message);
@@ -51,6 +51,11 @@ export default function DecisionsPage() {
   }, []);
 
   const byId = new Map((decisions ?? []).map((d) => [d.id, d]));
+  const side = (id: string) => {
+    const d = byId.get(id);
+    const m = d ? meetings.get(d.meeting_id) : undefined;
+    return { id, text: d?.text, quote: d?.source_quote, meetingTitle: m?.title, meetingDate: m?.date };
+  };
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 md:px-6">
@@ -68,8 +73,8 @@ export default function DecisionsPage() {
             <ContradictionAlert
               key={c.id}
               description={c.description ?? c.explanation ?? "Two decisions conflict."}
-              itemAId={c.item_a_id}
-              itemBId={c.item_b_id}
+              before={side(c.item_a_id)}
+              now={side(c.item_b_id)}
             />
           ))}
         </div>

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -76,7 +77,7 @@ export default function Dashboard() {
     setSearchDone(false);
     setSearchAnswer(null);
     try {
-      const res = await fetch("/api/search", {
+      const res = await apiFetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query: searchQuery, mode: "ask" }),
@@ -107,7 +108,7 @@ export default function Dashboard() {
     setScanning(true);
     setScanResult(null);
     try {
-      const res = await fetch("/api/risk-scan", {
+      const res = await apiFetch("/api/risk-scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({}),
@@ -129,7 +130,7 @@ export default function Dashboard() {
   async function handleDraftFollowup(itemId: string) {
     setDraftingId(itemId);
     try {
-      const res = await fetch("/api/followup/draft", {
+      const res = await apiFetch("/api/followup/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ item_id: itemId }),
@@ -184,7 +185,7 @@ export default function Dashboard() {
 
     // Strategic signals — real 5-engine detector, scoped to the current project.
     try {
-      const res = await fetch(`/api/dashboard/insights?project_id=${PROJECT_ID}`);
+      const res = await apiFetch(`/api/dashboard/insights?project_id=${PROJECT_ID}`);
       if (res.ok) {
         const data = await res.json();
         const hrefFor: Record<string, string> = {

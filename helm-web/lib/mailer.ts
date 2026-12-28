@@ -1,6 +1,6 @@
 // Email notifications. Uses Resend's free tier when RESEND_API_KEY is set
-// (100 emails/day, no card); otherwise logs to the console so the flow still
-// works end-to-end for the demo.
+// (100 emails/day, no card); otherwise returns false so the UI says plainly
+// that nothing was sent.
 
 export async function sendEmail(to: string, subject: string, body: string): Promise<boolean> {
   if (!to) return false;
@@ -31,7 +31,6 @@ export async function sendEmail(to: string, subject: string, body: string): Prom
     }
   }
 
-  // Fallback: log the email so the demo shows the notification flow working.
-  console.log(`[EMAIL] To: ${to} | Subject: ${subject} | Body: ${body}`);
-  return true;
+  console.warn("[EMAIL] RESEND_API_KEY is not set, so no email was sent.");
+  return false;
 }

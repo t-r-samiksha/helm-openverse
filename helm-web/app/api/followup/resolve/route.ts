@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { requireLead } from "@/lib/auth";
 import { followupRuns, type FollowupRun } from "@/lib/mastra";
 import { sendEmail } from "@/lib/mailer";
 
@@ -31,6 +32,10 @@ async function resolveOwnerEmail(item: {
 // instance as the draft call), resumes it with { approved }. See the note
 // above the resume block for why only the in-memory path is attempted.
 export async function POST(req: NextRequest) {
+  // Checked here as well as in proxy.ts: only a signed-in human lead may send.
+  const auth = await requireLead(req);
+  if (auth.denied) return auth.denied;
+
   try {
     const { escalation_id, action } = await req.json();
     if (!escalation_id || !["approve", "reject"].includes(action)) {
@@ -42,6 +47,20 @@ export async function POST(req: NextRequest) {
 
     const approved = action === "approve";
 
+    // Claim the row first: only one request can move it out of "pending", so a
+    // double click or two leads acting at once can never send the nudge twice.
+    const { data: claimed, error: claimErr } = await supabase
+      .from("escalation_logs")
+      .update({ status: approved ? "approved" : "rejected", resolved_at: new Date().toISOString() })
+      .eq("id", escalation_id)
+      .eq("status", "pending")
+      .select("item_id, drafted_text");
+    if (claimErr) throw new Error(claimErr.message);
+    const log = claimed?.[0];
+    if (!log) {
+      return NextResponse.json({ error: "This follow-up was already handled." }, { status: 409 });
+    }
+
     // On approve, actually deliver the drafted nudge: pull the draft + owner,
     // resolve the owner's email, and send it (lib/mailer falls back to a
     // console log if RESEND_API_KEY isn't set). Status becomes "sent" when an
@@ -50,13 +69,7 @@ export async function POST(req: NextRequest) {
     let sentTo: string | null = null;
 
     if (approved) {
-      const { data: log } = await supabase
-        .from("escalation_logs")
-        .select("item_id, drafted_text")
-        .eq("id", escalation_id)
-        .single();
-
-      if (log) {
+      {
         const { data: item } = await supabase
           .from("items")
           .select("text, owner")
@@ -75,7 +88,8 @@ export async function POST(req: NextRequest) {
           emailSent = await sendEmail(sentTo, subject, html);
         }
 
-        await supabase
+        // Only a delivered nudge counts as "sent".
+        if (emailSent) await supabase
           .from("items")
           .update({ followup_sent_at: new Date().toISOString() })
           .eq("id", log.item_id);
@@ -84,11 +98,21 @@ export async function POST(req: NextRequest) {
 
     const newStatus = approved ? (emailSent ? "sent" : "approved") : "rejected";
 
-    const { error } = await supabase
-      .from("escalation_logs")
-      .update({ status: newStatus, resolved_at: new Date().toISOString() })
-      .eq("id", escalation_id);
-    if (error) throw new Error(error.message);
+    if (newStatus === "sent") {
+      const { error } = await supabase
+        .from("escalation_logs")
+        .update({ status: newStatus })
+        .eq("id", escalation_id);
+      if (error) console.error("Email sent but status not updated:", error.message);
+    }
+
+    const { error: auditErr } = await supabase.from("audit_logs").insert({
+      change_type: approved ? "followup_approved" : "followup_rejected",
+      entity: log.item_id,
+      new_value: { escalation_id, status: newStatus, lead_id: auth.user.id },
+      triggered_by: auth.user.name || auth.user.id,
+    });
+    if (auditErr) console.error("Audit log failed:", auditErr.message);
 
     // Resume the exact suspended HITL run this draft created. Only the
     // in-memory fast path can actually work: /api/followup/draft and this

@@ -47,6 +47,29 @@ Helm doesn't just take notes — **it chases outcomes.** Every extracted item ca
 
 ---
 
+## How Helm proves every item
+
+Open any task and Helm answers **"Why trust this?"** with the exact quote and the result of each check:
+
+| Check | Question it answers | Done by |
+|---|---|---|
+| Quote | Were these words really said? | Helm rule |
+| Owner | Was this person speaking, or named, right there? | Helm rule |
+| Deadline | Was this deadline really said? | Helm rule |
+| Amount | Does the money match, including "50k", "2 lakh" and "pachaas hazaar"? | Helm rule |
+| Meaning, relevance | Does the item say what the speaker meant? | Enkrypt AI |
+
+Rules can only lower trust, never raise it. Doubtful items go to a person, and an amount nobody said is kept out of search.
+
+- **Real dates:** "by Friday", "kal tak" and "naalaikku" become calendar dates, so at-risk alerts work.
+- **Contradictions:** an AI reads both decisions and explains what changed. Similar wording alone is not a conflict.
+- **Roles:** only a team lead can approve a follow-up, checked on the server. See [`helm-web/lib/auth.ts`](helm-web/lib/auth.ts) and [`helm-web/supabase/security.sql`](helm-web/supabase/security.sql).
+- **Daily check:** an [n8n workflow](n8n/README.md) checks deadlines each morning. It can draft follow-ups but never send them.
+
+Test the rules with `npm test` in `helm-web`.
+
+---
+
 ## Architecture
 
 ```mermaid

@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { addSpeakerLabels, unlabeledTranscript, whisperSegments } from "@/lib/diarize";
 
@@ -101,6 +101,7 @@ export async function POST(
     const origin = req.nextUrl.origin;
     const pipelineRes = await fetch(`${origin}/api/pipeline`, {
       method: "POST",
+      headers: { Authorization: req.headers.get("authorization") ?? "" },
       body: pipelineForm,
     });
     const pipelineData = await pipelineRes.json().catch(() => ({}));

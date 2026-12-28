@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -94,13 +95,13 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       setDirectory(directoryUsers);
       const usersById = new Map(directoryUsers.map((u) => [u.id, u.name]));
 
-      const res = await fetch(`/api/channels?project_id=${PROJECT_ID}`);
+      const res = await apiFetch(`/api/channels?project_id=${PROJECT_ID}`);
       const data = await res.json();
       let rawChannels: { id: string; name: string; is_dm: boolean }[] = data.channels ?? [];
 
       // Auto-create a default "general" channel the first time this project opens chat.
       if (rawChannels.filter((c) => !c.is_dm).length === 0) {
-        const createRes = await fetch("/api/channels", {
+        const createRes = await apiFetch("/api/channels", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ project_id: PROJECT_ID, name: "general" }),
@@ -224,7 +225,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
   useEffect(() => {
     if (!selectedId) return;
     (async () => {
-      const res = await fetch(`/api/channels/${selectedId}/messages`);
+      const res = await apiFetch(`/api/channels/${selectedId}/messages`);
       if (!res.ok) return;
       const data = await res.json();
       const loaded = (data.messages ?? []).map(
@@ -348,7 +349,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
     setMessages((prev) => [...prev, optimistic]);
 
     try {
-      const res = await fetch(`/api/channels/${selectedId}/messages`, {
+      const res = await apiFetch(`/api/channels/${selectedId}/messages`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sender_id: currentUserId, text }),
@@ -379,7 +380,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
         : memberIds.includes(currentUserId)
           ? memberIds
           : [currentUserId, ...memberIds];
-    const res = await fetch("/api/channels", {
+    const res = await apiFetch("/api/channels", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ project_id: PROJECT_ID, name, member_ids: uniqueMemberIds }),
@@ -400,7 +401,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
 
   async function createDM(otherUserId: string, otherUserName: string) {
     if (!currentUserId) return;
-    const res = await fetch(`/api/dms/${otherUserId}`, {
+    const res = await apiFetch(`/api/dms/${otherUserId}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ from_user_id: currentUserId, project_id: PROJECT_ID }),

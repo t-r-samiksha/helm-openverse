@@ -1,3 +1,4 @@
+import { apiFetch } from "@/app/lib/apiFetch";
 import { supabase } from "@/lib/supabase";
 
 // Single hardcoded project until the pipeline supports real multi-project selection.
@@ -37,7 +38,7 @@ export function onChannelRead(callback: () => void): () => void {
  */
 async function getVisibleChannelIds(userId: string): Promise<string[]> {
   const [channelsRes, { data: memberRows }] = await Promise.all([
-    fetch(`/api/channels?project_id=${CHAT_PROJECT_ID}`).then((r) => r.json()),
+    apiFetch(`/api/channels?project_id=${CHAT_PROJECT_ID}`).then((r) => r.json()),
     supabase.from("channel_members").select("channel_id, user_id"),
   ]);
   const rawChannels: { id: string; is_dm: boolean }[] = channelsRes.channels ?? [];

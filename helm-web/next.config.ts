@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
     root: path.resolve(__dirname),
   },
   experimental: {
+    // proxy.ts sees every /api request; the 10mb default would cut off audio uploads.
+    proxyClientMaxBodySize: "26mb",
     serverActions: {
       bodySizeLimit: "26mb",
     },

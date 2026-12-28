@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -24,7 +25,7 @@ export default function IntegrationsPage() {
 
   async function load() {
     try {
-      const res = await fetch(`/api/integrations?workspace_id=${WORKSPACE_ID}`);
+      const res = await apiFetch(`/api/integrations?workspace_id=${WORKSPACE_ID}`);
       const data = await res.json();
       setTools(
         (data.integrations ?? []).map((i: ApiIntegration) => ({
@@ -46,7 +47,7 @@ export default function IntegrationsPage() {
 
   async function disconnect(id: string) {
     if (!confirm("Disconnect this integration?")) return;
-    await fetch(`/api/integrations/${id}`, { method: "DELETE" });
+    await apiFetch(`/api/integrations/${id}`, { method: "DELETE" });
     setTools((prev) => (prev ?? []).filter((t) => t.id !== id));
   }
 

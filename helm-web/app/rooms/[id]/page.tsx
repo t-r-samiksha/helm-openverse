@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -51,7 +52,7 @@ export default function RoomPage() {
           const { data: profile } = await supabase.from("users").select("name").eq("id", user.id).single();
           if (profile?.name) setDisplayName(profile.name);
         }
-        const res = await fetch(`/api/rooms/${roomName}`);
+        const res = await apiFetch(`/api/rooms/${roomName}`);
         if (res.ok) setRoom(await res.json());
       } finally {
         setLoaded(true);
@@ -128,11 +129,11 @@ export default function RoomPage() {
           // Deterministic save: this endpoint ALWAYS creates the meeting + saves
           // the transcript, then extracts items best-effort. The meeting shows up
           // in Meetings even if extraction is thin.
-          const res = await fetch("/api/meetings/record", { method: "POST", body: form });
+          const res = await apiFetch("/api/meetings/record", { method: "POST", body: form });
           const data = await res.json().catch(() => ({}));
           if (res.ok && data.meeting_id) {
             if (room?.id) {
-              await fetch(`/api/rooms/${room.id}`, {
+              await apiFetch(`/api/rooms/${room.id}`, {
                 method: "PATCH",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ status: "ended", meeting_id: data.meeting_id }),
@@ -159,7 +160,7 @@ export default function RoomPage() {
 
     // No recording (or it failed) — just close the room out.
     if (isHost && room?.id) {
-      await fetch(`/api/rooms/${room.id}`, {
+      await apiFetch(`/api/rooms/${room.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: "ended" }),

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useState } from "react";
 
@@ -9,7 +10,7 @@ export default function TestPushButton({ integrationId, toolName }: { integratio
   async function test() {
     setBusy(true);
     try {
-      const res = await fetch(`/api/integrations/${integrationId}/test`, { method: "POST" });
+      const res = await apiFetch(`/api/integrations/${integrationId}/test`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       alert(res.ok ? `Test push to ${toolName}: ${data.message ?? "sent"}` : `Test failed: ${data.error ?? res.statusText}`);
     } catch (e) {

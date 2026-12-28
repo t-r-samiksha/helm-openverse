@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
@@ -20,7 +21,7 @@ export default function ReminderBell({ refreshKey = 0 }: { refreshKey?: number }
     let active = true;
     async function load() {
       try {
-        const res = await fetch(`/api/reminders?project_id=${PROJECT_ID}`);
+        const res = await apiFetch(`/api/reminders?project_id=${PROJECT_ID}`);
         const data = await res.json();
         if (!active) return;
         const now = Date.now();

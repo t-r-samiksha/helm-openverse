@@ -7,37 +7,45 @@ const supabase = createClient(
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
 
-// FIX 5 — after a scan, make sure the approval queue is never empty for the
-// demo: draft a follow-up for the first at-risk item that doesn't already have
-// a pending one. Best-effort — never fails the scan.
-async function ensurePendingFollowup(origin: string): Promise<string | null> {
+const MAX_DRAFTS_PER_SCAN = 3;
+const QUIET_DAYS = 3;
+
+// Draft a nudge for the most urgent stuck tasks. Drafts only: a lead approves
+// each one before anything is sent. A task is left alone for a few days after
+// any nudge, including one the lead rejected, so nobody gets nagged.
+async function draftFollowups(origin: string, authorization: string): Promise<string[]> {
   try {
-    const { data: atRisk } = await supabase
-      .from("items")
-      .select("id")
-      .in("status", ["at_risk", "blocked"])
-      .order("deadline_iso", { ascending: true })
-      .limit(20);
-    if (!atRisk?.length) return null;
-
-    const { data: pending } = await supabase
-      .from("escalation_logs")
-      .select("item_id")
-      .eq("status", "pending");
-    const alreadyQueued = new Set((pending || []).map((p) => p.item_id));
-
-    const target = atRisk.find((i) => !alreadyQueued.has(i.id));
-    if (!target) return null;
-
-    const res = await fetch(`${origin}/api/followup/draft`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ item_id: target.id, tier: 1 }),
-    });
-    return res.ok ? target.id : null;
+    const since = new Date(Date.now() - QUIET_DAYS * 86_400_000).toISOString();
+    const [{ data: stuck }, { data: logs, error }] = await Promise.all([
+      supabase
+        .from("items")
+        .select("id")
+        .eq("type", "action_item")
+        .eq("review_state", "auto")
+        .eq("status", "at_risk")
+        .order("deadline_iso", { ascending: true })
+        .limit(20),
+      supabase.from("escalation_logs").select("item_id, status, created_at"),
+    ]);
+    if (error) throw new Error(error.message);
+    const quiet = new Set(
+      (logs ?? []).filter((l) => l.status === "pending" || l.created_at >= since).map((l) => l.item_id)
+    );
+    const targets = (stuck ?? []).filter((i) => !quiet.has(i.id)).slice(0, MAX_DRAFTS_PER_SCAN);
+    const done = await Promise.all(
+      targets.map(async ({ id }) => {
+        const res = await fetch(`${origin}/api/followup/draft`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: authorization },
+          body: JSON.stringify({ item_id: id, tier: 1 }),
+        });
+        return res.ok ? id : null;
+      })
+    );
+    return done.filter((id): id is string => !!id);
   } catch (e) {
-    console.error("Auto follow-up after risk scan failed:", e);
-    return null;
+    console.error("Drafting follow-ups after the risk scan failed:", e);
+    return [];
   }
 }
 
@@ -51,8 +59,11 @@ export async function POST(req: NextRequest) {
     const result = (await run.start({ inputData: { simulate_date: body.simulate_date } })) as any;
 
     if (result.status === "success") {
-      const auto_followup_item = await ensurePendingFollowup(req.nextUrl.origin);
-      return NextResponse.json({ ...result.result, auto_followup_item });
+      const drafted = await draftFollowups(
+        req.nextUrl.origin,
+        req.headers.get("authorization") ?? ""
+      );
+      return NextResponse.json({ ...result.result, drafted, auto_followup_item: drafted[0] ?? null });
     }
     return NextResponse.json(
       { error: "Risk monitor workflow did not complete", status: result.status },

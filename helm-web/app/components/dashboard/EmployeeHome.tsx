@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -56,7 +57,7 @@ export default function EmployeeHome({ userName }: { userName: string }) {
   async function markDone(id: string) {
     // Optimistic — then persist.
     setItems((prev) => (prev ? prev.map((i) => (i.id === id ? { ...i, status: "done" } : i)) : prev));
-    await fetch(`/api/items/${id}/complete`, { method: "POST" }).catch(() => {});
+    await apiFetch(`/api/items/${id}/complete`, { method: "POST" }).catch(() => {});
   }
 
   const meetingTitle = new Map(meetings.map((m) => [m.id, m.title]));

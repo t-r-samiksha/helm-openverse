@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useManagerGuard } from "../lib/useRole";
 
@@ -18,6 +19,7 @@ export default function UploadPage() {
   // Shared
   const [mode, setMode] = useState<Mode>("text");
   const [title, setTitle] = useState("");
+  const [meetingDate, setMeetingDate] = useState("");
   const [transcript, setTranscript] = useState("");
   const [processing, setProcessing] = useState(false);
   const [status, setStatus] = useState<string[]>([]);
@@ -92,7 +94,7 @@ export default function UploadPage() {
 
     try {
       setTranscribeStep("transcribing");
-      const res = await fetch("/api/transcribe", { method: "POST", body: form });
+      const res = await apiFetch("/api/transcribe", { method: "POST", body: form });
       const data = await res.json().catch(() => ({
         error: "Transcription didn't return a valid response (it may have timed out). Try a smaller file.",
       }));
@@ -122,10 +124,10 @@ export default function UploadPage() {
     setStatus(["Starting pipeline..."]);
 
     try {
-      const res = await fetch("/api/pipeline", {
+      const res = await apiFetch("/api/pipeline", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, transcript }),
+        body: JSON.stringify({ title, transcript, meeting_date: meetingDate || undefined }),
       });
 
       // A timed-out serverless function returns a non-JSON error page — parse
@@ -208,6 +210,26 @@ export default function UploadPage() {
               onChange={(e) => setTitle(e.target.value)}
               disabled={processing}
               className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="meeting-date"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+            >
+              When was it?
+              <span className="ml-2 text-xs font-normal text-gray-400">
+                Helm uses this to work out dates like &quot;by Friday&quot;. Leave empty for today.
+              </span>
+            </label>
+            <input
+              id="meeting-date"
+              type="date"
+              value={meetingDate}
+              onChange={(e) => setMeetingDate(e.target.value)}
+              disabled={processing}
+              className="px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
             />
           </div>
 

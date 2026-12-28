@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -10,12 +11,15 @@ import { KANBAN_COLUMNS } from "../../components/types";
 import StatusPill from "../../components/StatusPill";
 import TrustScoreBadge from "../../components/TrustScoreBadge";
 import DependencyChips from "../../components/items/DependencyChips";
+import ProofPanel from "../../components/proof/ProofPanel";
+import { useRole } from "../../lib/useRole";
 
 type LinkedItem = { id: string; text: string; status: string };
 
 export default function ItemDetailPage() {
   const params = useParams();
   const itemId = params.id as string;
+  const { isManager } = useRole();
 
   const [item, setItem] = useState<Item | null>(null);
   const [meetingTitle, setMeetingTitle] = useState<string | null>(null);
@@ -90,11 +94,20 @@ export default function ItemDetailPage() {
       deadline_raw: form.deadline_raw.trim() || null,
       status: form.status,
     };
-    const { error } = await supabase.from("items").update(patch).eq("id", item.id);
-    setSaving(false);
-    if (!error) {
-      setItem({ ...item, ...patch });
+    try {
+      const res = await apiFetch(`/api/items/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not save");
+      setItem({ ...item, ...patch, deadline_iso: data.item?.deadline_iso ?? null });
       setEditing(false);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : "Could not save");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -109,7 +122,7 @@ export default function ItemDetailPage() {
     if (!item) return;
     setDrafting(true);
     try {
-      const res = await fetch("/api/followup/draft", {
+      const res = await apiFetch("/api/followup/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ item_id: item.id }),
@@ -235,6 +248,27 @@ export default function ItemDetailPage() {
         {/* Trust bar */}
         <TrustScoreBadge score={item.trust_score} showBar className="mb-5" />
 
+        <ProofPanel
+          quote={item.source_quote}
+          meetingTitle={meetingTitle}
+          speakerMoment={
+            typeof item.source_timestamp === "number"
+              ? `${Math.floor(item.source_timestamp / 60)}:${String(Math.floor(item.source_timestamp % 60)).padStart(2, "0")}`
+              : null
+          }
+          deadline={item.deadline_raw}
+          checks={item.enkrypt_checks}
+        >
+          {meetingTitle && (
+            <Link
+              href={`/meetings/${item.meeting_id}`}
+              className="mt-2 inline-block text-xs text-blue-400 hover:underline"
+            >
+              Read the full transcript →
+            </Link>
+          )}
+        </ProofPanel>
+
         {/* Owner / deadline / status (editable) */}
         <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Owner">
@@ -258,7 +292,16 @@ export default function ItemDetailPage() {
                 className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             ) : (
-              <span className="text-sm text-slate-200">{item.deadline_raw || "none"}</span>
+              <span className="text-sm text-slate-200">
+                {item.deadline_raw || "none"}
+                {item.deadline_iso && (
+                  <span className="block text-xs text-slate-400">
+                    {new Date(item.deadline_iso + "T00:00:00").toLocaleDateString("en-IN", {
+                      weekday: "short", day: "numeric", month: "short", year: "numeric",
+                    })}
+                  </span>
+                )}
+              </span>
             )}
           </Field>
           <Field label="Status">
@@ -306,33 +349,6 @@ export default function ItemDetailPage() {
           </div>
         )}
 
-        {/* Source quote */}
-        {item.source_quote && (
-          <details className="mb-5" open>
-            <summary className="cursor-pointer text-xs font-medium uppercase tracking-wide text-slate-500">
-              Source quote
-              {meetingTitle && <span className="ml-2 normal-case text-slate-400">🎙️ {meetingTitle}</span>}
-              {typeof item.source_timestamp === "number" && (
-                <span className="ml-1 normal-case text-slate-500">
-                  @ {Math.floor(item.source_timestamp / 60)}:
-                  {String(item.source_timestamp % 60).padStart(2, "0")}
-                </span>
-              )}
-            </summary>
-            <p className="mt-2 border-l-2 border-slate-700 pl-3 text-sm italic text-slate-300">
-              &quot;{item.source_quote}&quot;
-            </p>
-            {meetingTitle && (
-              <Link
-                href={`/meetings/${item.meeting_id}`}
-                className="mt-2 inline-block text-xs text-blue-400 hover:underline"
-              >
-                View in meeting →
-              </Link>
-            )}
-          </details>
-        )}
-
         {/* State timeline (best-effort — no dedicated history table yet) */}
         {/* TODO: Replace with a real state_history query when Member 1 adds it. */}
         <div className="mb-6">
@@ -371,12 +387,14 @@ export default function ItemDetailPage() {
             </>
           ) : (
             <>
-              <button
-                onClick={() => setEditing(true)}
-                className="rounded-lg bg-slate-800 px-4 py-1.5 text-sm text-slate-200 hover:bg-slate-700"
-              >
-                ✎ Edit
-              </button>
+              {isManager && (
+                <button
+                  onClick={() => setEditing(true)}
+                  className="rounded-lg bg-slate-800 px-4 py-1.5 text-sm text-slate-200 hover:bg-slate-700"
+                >
+                  ✎ Edit
+                </button>
+              )}
               {item.status !== "done" && (
                 <button
                   onClick={markDone}
@@ -385,7 +403,7 @@ export default function ItemDetailPage() {
                   ✓ Mark done
                 </button>
               )}
-              {(item.status === "at_risk" || item.status === "blocked") && (
+              {isManager && (item.status === "at_risk" || item.status === "blocked") && (
                 <button
                   onClick={draftFollowup}
                   disabled={drafting}

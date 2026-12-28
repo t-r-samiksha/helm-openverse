@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -33,7 +34,7 @@ export default function WorkspacePage() {
 
   async function loadDocuments() {
     try {
-      const res = await fetch(`/api/projects/${projectId}/documents`);
+      const res = await apiFetch(`/api/projects/${projectId}/documents`);
       if (res.ok) {
         const data = await res.json();
         setDocuments(data.documents ?? []);
@@ -72,8 +73,8 @@ export default function WorkspacePage() {
     // Cached brief + documents from Member 1's project APIs.
     try {
       const [briefRes, docsRes] = await Promise.all([
-        fetch(`/api/projects/${projectId}/brief`),
-        fetch(`/api/projects/${projectId}/documents`),
+        apiFetch(`/api/projects/${projectId}/brief`),
+        apiFetch(`/api/projects/${projectId}/documents`),
       ]);
       const briefData = await briefRes.json();
       if (typeof briefData.brief === "string") setBrief(briefData.brief);
@@ -96,7 +97,7 @@ export default function WorkspacePage() {
   async function generateBrief() {
     setBriefLoading(true);
     try {
-      const res = await fetch(`/api/projects/${projectId}/brief`, { method: "POST" });
+      const res = await apiFetch(`/api/projects/${projectId}/brief`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setBrief(data.brief ?? "No brief returned.");

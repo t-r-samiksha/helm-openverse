@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Helm is always dark: follow the "dark" class on <html>, not the visitor's
+   system setting, or dark: styles switch off on light-mode computers. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* ============================================================================
    Helm — "night command deck" design system
    Cool graphite base · iris-periwinkle accent · brass-amber gauges.

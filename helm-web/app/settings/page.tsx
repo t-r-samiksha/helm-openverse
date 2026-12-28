@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -73,7 +74,7 @@ export default function SettingsPage() {
     // Initial data fetch on mount is a legitimate effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
-    fetch("/api/settings/health")
+    apiFetch("/api/settings/health")
       .then((r) => r.json())
       .then(setHealth)
       .catch(() => {});

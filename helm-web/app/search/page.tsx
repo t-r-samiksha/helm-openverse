@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useState } from "react";
 import { Search as SearchIcon } from "lucide-react";
@@ -26,7 +27,7 @@ export default function SearchPage() {
     setError(null);
     setAnswer(null);
     try {
-      const res = await fetch("/api/search", {
+      const res = await apiFetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ query, mode }),

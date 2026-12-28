@@ -1,5 +1,6 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { requireUser } from "@/lib/auth";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -7,18 +8,18 @@ const supabase = createClient(
 );
 
 // POST /api/dms/[userId] — find or create a DM channel between two users
-// Body: { from_user_id, project_id }
+// Body: { project_id } — always from the signed-in user
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ userId: string }> }
 ) {
+  const auth = await requireUser(req);
+  if (auth.denied) return auth.denied;
   try {
-    const { from_user_id, project_id } = await req.json();
+    const { project_id } = await req.json();
+    const from_user_id = auth.user.id;
     const to_user_id = (await params).userId;
 
-    if (!from_user_id) {
-      return NextResponse.json({ error: "from_user_id is required" }, { status: 400 });
-    }
     if (from_user_id === to_user_id) {
       return NextResponse.json({ error: "Cannot DM yourself" }, { status: 400 });
     }

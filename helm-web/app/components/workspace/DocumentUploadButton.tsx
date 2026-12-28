@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -26,7 +27,7 @@ export default function DocumentUploadButton({
       formData.append("file", file);
       if (user?.id) formData.append("uploaded_by", user.id);
 
-      const res = await fetch(`/api/projects/${projectId}/documents`, {
+      const res = await apiFetch(`/api/projects/${projectId}/documents`, {
         method: "POST",
         body: formData,
       });

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
@@ -35,7 +36,7 @@ export default function CalendarPage() {
     setScheduling(true);
     setSchedError(null);
     try {
-      const res = await fetch("/api/rooms", {
+      const res = await apiFetch("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useState } from "react";
 import { X } from "lucide-react";
@@ -27,7 +28,7 @@ export default function ReminderCreateModal({
     setSaving(true);
     setError(null);
     try {
-      const res = await fetch("/api/reminders", {
+      const res = await apiFetch("/api/reminders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

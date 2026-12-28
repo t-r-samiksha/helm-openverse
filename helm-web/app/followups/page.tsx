@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useManagerGuard } from "../lib/useRole";
 
@@ -87,7 +88,7 @@ export default function FollowupsPage() {
   async function handleResolve(esc: Escalation, action: "approve" | "reject") {
     setActionLoading(esc.id);
     try {
-      const res = await fetch("/api/followup/resolve", {
+      const res = await apiFetch("/api/followup/resolve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ escalation_id: esc.id, action }),
