@@ -1,0 +1,128 @@
+{
+ "source": "AMI Meeting Corpus, University of Edinburgh and partners, https://groups.inf.ed.ac.uk/ami/corpus/, CC BY 4.0. Action lists quoted from its human-written summaries.",
+ "how": "The 17th to 24th shortest meetings with two or more listed actions, chosen before running Helm. The 16 shorter ones were used while improving it. An AI compared the two lists and marked them here; read them and judge for yourself.",
+ "date": "2026-12-28",
+ "meetings": 8,
+ "tasks": [
+  {
+   "meeting": "TS3006a",
+   "person_wrote": "The interface designer should specify technical functions.",
+   "helm_wrote": "The Interface Designer will specify the technical functions of the remote control.",
+   "right_person": true
+  },
+  {
+   "meeting": "TS3006a",
+   "person_wrote": "The marketing expert will come up with user requirements by doing internet research.",
+   "helm_wrote": "The Marketing Expert will come up with the user requirements for the remote control.",
+   "right_person": true
+  },
+  {
+   "meeting": "TS3006a",
+   "person_wrote": "The industrial designer should produce a working design.",
+   "helm_wrote": "The Industrial Designer will produce a working design for the remote control.",
+   "right_person": true
+  },
+  {
+   "meeting": "TS3006a",
+   "person_wrote": "They will receive more information by email",
+   "helm_wrote": null,
+   "right_person": null
+  },
+  {
+   "meeting": "TS3005a",
+   "person_wrote": "The marketing expert will look at user requirement specifications.",
+   "helm_wrote": "The Marketing Expert will take a look at the user requirement specification.",
+   "right_person": true
+  },
+  {
+   "meeting": "TS3005a",
+   "person_wrote": "The industrial designer will look at the working design.",
+   "helm_wrote": "The Industrial Designer will take a look at the working design.",
+   "right_person": true
+  },
+  {
+   "meeting": "TS3005a",
+   "person_wrote": "The user interface designer will look at the technical functions design",
+   "helm_wrote": "The Interface Designer will work out the technical functions design.",
+   "right_person": true
+  },
+  {
+   "meeting": "ES2016a",
+   "person_wrote": "The marketing expert will find out what the most universally appealing remote control on the market is.",
+   "helm_wrote": "Corinne Whiting will research what is the most universally appealing remote control out there.",
+   "right_person": true
+  },
+  {
+   "meeting": "ES2016a",
+   "person_wrote": "The marketing expert will research user preferences",
+   "helm_wrote": "Corinne Whiting will look into what people want before the next meeting.",
+   "right_person": true
+  },
+  {
+   "meeting": "IS1000a",
+   "person_wrote": "The interface designer will work on a general design.",
+   "helm_wrote": "The Interface Designer will work on a general design of the remote control, keeping it flexible for added functions, as part of the technical function design.",
+   "right_person": true
+  },
+  {
+   "meeting": "IS1000a",
+   "person_wrote": "The industrial designer will work on the technica function design.",
+   "helm_wrote": "The Industrial Designer will work on a general design of the remote control, keeping it flexible for added functions, as part of the technical function design.",
+   "right_person": true
+  },
+  {
+   "meeting": "IS1000a",
+   "person_wrote": "The marketing expert will think about user requirements.",
+   "helm_wrote": null,
+   "right_person": null
+  },
+  {
+   "meeting": "TS3011a",
+   "person_wrote": "Each member of the group will work on their individual tasks.",
+   "helm_wrote": null,
+   "right_person": null
+  },
+  {
+   "meeting": "TS3011a",
+   "person_wrote": "They will receive information from their personal coaches.",
+   "helm_wrote": "The personal coach will probably email the team members about their individual actions.",
+   "right_person": null
+  },
+  {
+   "meeting": "TS3007a",
+   "person_wrote": "The Industrial Designer will work on the working design.",
+   "helm_wrote": "The Industrial Designer has to look at the industrial (working) design.",
+   "right_person": true
+  },
+  {
+   "meeting": "TS3007a",
+   "person_wrote": "The User Interface Designer will research the technical functions.",
+   "helm_wrote": "Juergen Toffs, as User Interface Designer, has to look at the technical functions.",
+   "right_person": true
+  },
+  {
+   "meeting": "IS1001c",
+   "person_wrote": "The Industrial Designer and the User Interface Designer will construct a prototype for the product.",
+   "helm_wrote": "Industrial Designer will work together with the Interface Designer to prepare the prototype.",
+   "right_person": true
+  },
+  {
+   "meeting": "IS1001c",
+   "person_wrote": "The group will evaluate the prototype according to whether or not it meets the requirements of users.",
+   "helm_wrote": "The team will evaluate the product to check that it fits the requirements given by the users.",
+   "right_person": null
+  },
+  {
+   "meeting": "TS3010b",
+   "person_wrote": "The design of the remote control is to be carried out at the next meeting.",
+   "helm_wrote": null,
+   "right_person": null
+  },
+  {
+   "meeting": "TS3010b",
+   "person_wrote": "Individual actions for the next meeeting can be found in emails to be sent.",
+   "helm_wrote": null,
+   "right_person": null
+  }
+ ]
+}

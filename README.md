@@ -173,7 +173,7 @@ The web app does not call this backend. It keeps its original design, including 
 | **`askAgent`** | `gemini-2.5-flash` | RAG knowledge assistant — calls `qdrantSearch` across `meeting_items` + `transcript_chunks` + `documents`, answers **only** from results, cites `[Meeting Title]`, and **skips quarantined items**. |
 | **`briefAgent`** | `gemini-2.5-flash` | Synthesizes a structured project brief (Goal / Progress / Completed / Pending / Responsibilities / Key Decisions) from the top-20 Qdrant results, with inline citations. |
 
-> **Model note:** backend agents run on **Gemini 2.5 Flash** (`google/gemini-2.5-flash`). The *deployed web app* generates text with **Groq `openai/gpt-oss-120b`** (set by `GROQ_MODEL`), using the same `GROQ_API_KEY` as Whisper transcription. It moved first from Gemini (free-tier quota walls) to Featherless `Qwen3-32B`, then to Groq when that subscription lapsed; `gpt-oss-120b` was chosen because it copies source quotes verbatim, which the evidence rules depend on. Each swap was one line in `lib/model.ts` thanks to Mastra's provider-agnostic `Agent.model`. Gemini is retained for **embeddings + audio diarization**.
+> **Model note:** backend agents run on **Gemini 2.5 Flash** (`google/gemini-2.5-flash`). The *web app* writes meeting notes with **Qwen (`qwen4-35b-a3b`) on Adaption Labs**, which found more of the tasks people wrote down for real meetings and reads long ones; free Groq is the backup. Other text comes from **Groq `openai/gpt-oss-120b`** (set by `GROQ_MODEL`), using the same `GROQ_API_KEY` as Whisper transcription. It moved first from Gemini (free-tier quota walls) to Featherless `Qwen3-32B`, then to Groq when that subscription lapsed; `gpt-oss-120b` was chosen because it copies source quotes verbatim, which the evidence rules depend on. Each swap was one line in `lib/model.ts` thanks to Mastra's provider-agnostic `Agent.model`. Gemini is retained for **embeddings + audio diarization**.
 
 #### Workflows (real `createWorkflow` / `createStep` graphs)
 
@@ -254,10 +254,11 @@ The AI that writes the notes never gets the last word. Four checks run around it
 | **3** | **Is it true?** | Helm Verifier reads the whole meeting and judges every item, then evidence rules check the quote, owner, deadline and amount | Wrong detail → the lead, with a suggested fix. Never agreed or made up → quarantined |
 | **4** | **Is the nudge fit to send?** | Same policy model, looking for insults, threats and private details | **Hard stop**, the draft is blocked |
 
-- **A different model checks the work.** `gpt-oss-120b` writes the notes; DeepSeek on Adaption Labs checks them, with Qwen on Groq as a free backup.
+- **A different model checks the work.** Qwen writes the notes and DeepSeek checks them, both on Adaption Labs. If that is down, `gpt-oss-120b` writes and another Qwen model checks, both free on Groq. On Groq, very long meetings cannot be processed.
 - **Trust only goes down.** Rules and verifier can lower a score, never raise it.
 - **No answer is never a pass.** If a check can't run, the item goes to a person.
-- **One verifier call per meeting**, about 0.002 Adaption credits.
+- **Two main AI calls per meeting**, one to write and one to check, under 0.03 Adaption credits together.
+- **Tested on real meetings too.** On 8 recorded meetings from the AMI Meeting Corpus (CC BY 4.0), Helm found 15 of the 20 tasks people had listed. Every mark is in [`tests/real-meetings.json`](helm-web/tests/real-meetings.json).
 
 **Why not Enkrypt AI?** Helm used it first. Our plan allowed 10 calls a minute while a 15-item meeting needed about 45, and it judged one quoted line at a time, so it could miss ideas the team later rejected. The scorecard keeps the comparison.
 
@@ -271,14 +272,14 @@ Code: [`lib/verifier.ts`](helm-web/lib/verifier.ts), [`lib/safety.ts`](helm-web/
 |---|---|
 | **Frontend** | Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · lucide-react · recharts · react-big-calendar · @dnd-kit · @jitsi/react-sdk |
 | **Agent Runtime** | Mastra (`@mastra/core`, `@mastra/libsql`; backend also `@mastra/qdrant`, `@mastra/duckdb`, `@mastra/observability`) · Node.js |
-| **AI** | **Groq `openai/gpt-oss-120b`** (web app generation) · Google **Gemini 2.5 Flash** (backend agents) · **Gemini `gemini-embedding-001`** 3072-d embeddings · **Groq `whisper-large-v3`** transcription |
+| **AI** | **Qwen on Adaption Labs** (meeting notes) · **Groq `openai/gpt-oss-120b`** (other text, backup notes) · Google **Gemini 2.5 Flash** (backend agents) · **Gemini `gemini-embedding-001`** 3072-d embeddings · **Groq `whisper-large-v3`** transcription |
 | **Database** | Supabase — Postgres + Realtime + Auth |
 | **Vector DB** | Supabase **pgvector** (3 tables, `halfvec(3072)`, HNSW cosine) — formerly Qdrant Cloud |
 | **Checking** | Helm Verifier on Adaption Labs (Groq backup) · evidence rules · pattern-based privacy |
 | **Email / Notify** | Resend · Slack webhooks |
 | **Deployment** | Vercel (web) + Railway (Mastra backend) |
 
-*Everything runs on free tiers / open source — no credit cards.*
+*Runs on free tiers, open source and Adaption Labs credits.*
 
 ---
 
@@ -372,7 +373,7 @@ NEXT_PUBLIC_SITE_URL=              # canonical origin for auth email links (prod
 GOOGLE_GENERATIVE_AI_API_KEY=      # Gemini embeddings + audio diarization
 GROQ_API_KEY=                      # Whisper transcription + text generation
 GROQ_MODEL=                        # optional, default openai/gpt-oss-120b
-ADAPTION_API_KEY=                  # Helm Verifier (optional -> free Groq backup)
+ADAPTION_API_KEY=                  # Meeting notes and Helm Verifier (optional -> free Groq backup)
 RESEND_API_KEY=                    # email delivery (optional -> console fallback)
 RESEND_FROM=                       # verified sender (optional)
 SLACK_WEBHOOK_URL=                 # reminder / report digests (optional)

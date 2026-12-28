@@ -2,6 +2,17 @@ import { generateText } from "ai";
 import { google } from "@ai-sdk/google";
 import { GEMINI_ONLY_MODEL_NAME } from "@/lib/model";
 
+/**
+ * Tried in order: Google's free models are often busy for minutes at a time.
+ * No "lite" models: those put real names on the wrong voice, which is worse
+ * than no name.
+ */
+const LABEL_MODELS = [
+  { name: GEMINI_ONLY_MODEL_NAME, timeoutMs: 40_000 },
+  { name: "gemini-3.6-flash", timeoutMs: 40_000 },
+  { name: "gemini-3.5-flash", timeoutMs: 80_000 },
+];
+
 function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = Math.floor(seconds % 60);
@@ -139,37 +150,50 @@ export async function addSpeakerLabels(
 
   const prompt = `You will hear an audio recording of a meeting. Below is a numbered, timestamped transcript of what was said (already transcribed by another tool — the wording is final and must not be changed).
 
-For EACH numbered line, listen to the audio at that timestamp and identify the speaker by distinguishing voices.${rosterLine ? "" : ' Use the person\'s real name if it is said aloud in the recording (e.g. someone greets them by name, or they introduce themselves); otherwise label them "Speaker 1", "Speaker 2", etc., keeping the same label for the same voice throughout the recording.'}
+For EACH numbered line, listen to the audio at that timestamp and identify the speaker by distinguishing voices. First work out how many different voices there are, then who each voice is. A person who says "Hi Ravi" is talking TO Ravi, so that voice is not Ravi's.${rosterLine ? "" : ' Use a person\'s real name only when the conversation makes it certain who that voice is; otherwise label them "Speaker 1", "Speaker 2", etc., keeping the same label for the same voice throughout the recording.'}
 ${rosterLine}
 Return ONLY a JSON array of exactly ${segments.length} strings (speaker labels only, no other text), in line order. Example: ["Speaker 1","Ramesh","Speaker 1"]
 
 ${numbered}`;
 
-  const { text } = await generateText({
-    model: google(GEMINI_ONLY_MODEL_NAME),
-    // Diarization is a nice-to-have fallback, not core pipeline output —
-    // don't burn ~20s retrying against a 429. Most quota exhaustion here is
-    // a per-day cap (not per-minute), so retrying within seconds can't
-    // succeed anyway; fail fast so the caller can fall back immediately.
-    maxRetries: 0,
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "text", text: prompt },
-          { type: "file", data: Buffer.from(audioBuffer), mediaType: mimeType },
-        ],
-      },
-    ],
-  });
+  const ask = async (model: string, timeoutMs: number): Promise<string[]> => {
+    const { text } = await generateText({
+      model: google(model),
+      abortSignal: AbortSignal.timeout(timeoutMs), // A busy model can hang for minutes.
+      maxRetries: 0, // The next model is a better bet than asking a busy one again.
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: prompt },
+            { type: "file", data: Buffer.from(audioBuffer), mediaType: mimeType },
+          ],
+        },
+      ],
+    });
+    const labels: unknown = JSON.parse(text.replace(/```json|```/g, "").trim());
+    if (!Array.isArray(labels) || labels.length !== segments.length) {
+      throw new Error("Speaker label count mismatch");
+    }
+    return labels.map((l) => String(l).trim());
+  };
 
-  const cleaned = text.replace(/```json|```/g, "").trim();
-  const labels: unknown = JSON.parse(cleaned);
-  if (!Array.isArray(labels) || labels.length !== segments.length) {
-    throw new Error("Speaker label count mismatch");
+  // Without speakers, "I will do it" has no owner, so this is worth several tries.
+  let labels: string[] | undefined;
+  let last: unknown;
+  for (const { name, timeoutMs } of LABEL_MODELS) {
+    try {
+      labels = await ask(name, timeoutMs);
+      break;
+    } catch (err) {
+      last = err;
+      console.warn(`[diarize] ${name} failed:`, String((err as Error)?.message ?? err).slice(0, 200));
+    }
   }
+  if (!labels) throw last;
+  const speakers = labels;
 
   return segments
-    .map((s, i) => `[${formatTime(s.start)}] ${String(labels[i]).trim()}: ${s.text}`)
+    .map((s, i) => `[${formatTime(s.start)}] ${speakers[i]}: ${s.text}`)
     .join("\n");
 }

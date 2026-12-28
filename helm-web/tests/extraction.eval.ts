@@ -8,6 +8,8 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { resolveDeadline } from "../lib/deadline.ts";
 import { applyEvidence, checkEvidence } from "../lib/evidence.ts";
 import { EXTRACTION_INSTRUCTIONS } from "../lib/mastra/agents/extraction-agent.ts";
+import { adaptionChat } from "../lib/adaption.ts";
+import { readItems } from "../lib/read-items.ts";
 import { askVerifier, capTrust, type Verdict } from "../lib/verifier.ts";
 
 type Gold = { type: string; text: string; owner: string | null; deadline: string | null; quote: string };
@@ -16,25 +18,13 @@ const DATA = new URL("../../verifier/data/", import.meta.url);
 const lines = (f: string) => (existsSync(new URL(f, DATA)) ? readFileSync(new URL(f, DATA), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
 const wanted = new Set(lines("test_meetings.jsonl").slice(0, Number(process.argv[2] ?? 15)).map((m) => m.id));
 const meetings: { id: string; language: string; transcript: string; items: Gold[] }[] = lines("audited.jsonl").filter((m) => wanted.has(m.id));
-const saved = new Map<string, { items: Got[]; verdicts: (Verdict | null)[] }>(lines("extractions.jsonl").map((r) => [r.id, r]));
+const saved = new Map<string, { items: Got[]; verdicts: (Verdict | null)[] }>(lines("extractions-qwen.jsonl").map((r) => [r.id, r]));
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function extract(transcript: string): Promise<Got[]> {
-  for (let attempt = 0; ; attempt++) {
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.GROQ_API_KEY}` },
-      body: JSON.stringify({ model: "openai/gpt-oss-120b", messages: [{ role: "system", content: EXTRACTION_INSTRUCTIONS }, { role: "user", content: transcript }] }),
-    });
-    if (res.ok) {
-      const t: string = (await res.json()).choices[0].message.content;
-      return JSON.parse(t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)).items;
-    }
-    const body = await res.text();
-    if (attempt > 4 || /per day|TPD/i.test(body)) throw new Error(body.slice(0, 200));
-    await sleep((Number(res.headers.get("retry-after")) || 20) * 1000);
-  }
-}
+const extract = async (transcript: string) =>
+  readItems(
+    await adaptionChat(process.env.NOTES_MODEL || "qwen4-35b-a3b", [{ role: "system", content: EXTRACTION_INSTRUCTIONS }, { role: "user", content: transcript }], { maxTokens: 16_000, timeoutMs: 90_000 })
+  ) as Got[];
 
 const words = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []).filter((w) => w.length > 2));
 const overlap = (a: string, b: string) => {
@@ -51,7 +41,7 @@ for (const m of meetings) {
     const items = await extract(m.transcript);
     const verdicts = await askVerifier(m.transcript, items.map((i) => ({ text: i.text, owner: i.owner, deadline: i.deadline?.raw, quote: i.source_quote })));
     r = { items, verdicts };
-    appendFileSync(new URL("extractions.jsonl", DATA), JSON.stringify({ id: m.id, ...r }) + "\n");
+    appendFileSync(new URL("extractions-qwen.jsonl", DATA), JSON.stringify({ id: m.id, ...r }) + "\n");
     await sleep(15_000);
   }
   const free = new Set(r.items.keys());

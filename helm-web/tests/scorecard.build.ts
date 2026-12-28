@@ -4,6 +4,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 const DATA = new URL("../../verifier/data/", import.meta.url);
 const read = (f: string) => JSON.parse(readFileSync(new URL(f, DATA), "utf8"));
 const [test, notes] = [read("results-test.json"), read("results-extraction.json")];
+const real = JSON.parse(readFileSync(new URL("./real-meetings.json", import.meta.url), "utf8"));
+const found = real.tasks.filter((t: { helm_wrote: string | null }) => t.helm_wrote);
+const named = found.filter((t: { right_person: boolean | null }) => t.right_person !== null);
 const v = test.report["rules + deepseek"];
 const same = (name: string) => test.headline[name];
 const names = { rules: "rules", before: "helm (rules + enkrypt)", verifier: "rules + deepseek" };
@@ -20,4 +23,5 @@ writeFileSync(new URL("../lib/scorecard.json", import.meta.url), JSON.stringify(
     },
   },
   notes,
+  real: { meetings: real.meetings, tasks: real.tasks.length, found: found.length, named: named.length, right_person: named.filter((t: { right_person: boolean }) => t.right_person).length },
 }, null, 2) + "\n");

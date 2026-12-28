@@ -86,12 +86,15 @@ export const VERIFIER_MODEL = process.env.VERIFIER_MODEL || "deepseek-v4.1-flash
 /** Free backup on Groq. Not the model that writes the notes, so it is still a second opinion. */
 export const BACKUP_MODEL = process.env.VERIFIER_BACKUP_MODEL || "qwen/qwen3.8-27b";
 
-/** One call for the whole meeting. Throws if both services are down; the caller decides what that means. */
-export async function askVerifier(transcript: string, claims: Claim[], delaysMs = [5_000]): Promise<(Verdict | null)[]> {
+/**
+ * One call for the whole meeting. Now and then the reply comes back empty, so whatever is left
+ * is asked once more before the backup, which cannot read long meetings. Throws if both services are down; the caller decides what that means.
+ */
+export async function askVerifier(transcript: string, claims: Claim[], { delaysMs = [5_000], timeoutMs = 90_000, tries = 2 } = {}): Promise<(Verdict | null)[]> {
   if (!claims.length) return [];
   const main = async (some: Claim[]) => {
     const { system, prompt } = verifierPrompt(transcript, some);
-    const reply = await adaptionChat(VERIFIER_MODEL, [{ role: "system", content: system }, { role: "user", content: prompt }], { delaysMs });
+    const reply = await adaptionChat(VERIFIER_MODEL, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens: 24_000, timeoutMs, delaysMs }); // Long meetings need room to think.
     return readVerdicts(reply, some.length);
   };
   const backup = async (some: Claim[]) => {
@@ -101,7 +104,7 @@ export async function askVerifier(transcript: string, claims: Claim[], delaysMs 
   };
 
   let verdicts: (Verdict | null)[] = claims.map(() => null);
-  for (const provider of hasAdaption() ? [main, backup] : [backup]) {
+  for (const provider of hasAdaption() ? [...Array<typeof main>(tries).fill(main), backup] : [backup]) {
     const left = claims.flatMap((c, i) => (verdicts[i] ? [] : [{ c, i }]));
     if (!left.length) break;
     try {

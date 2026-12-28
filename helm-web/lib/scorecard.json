@@ -77,11 +77,18 @@
     "agreed": 60,
     "found": 60,
     "owners": 51,
-    "owner_right": 48,
+    "owner_right": 51,
     "deadlines": 39,
     "deadline_right": 39,
-    "written": 107,
-    "passed": 99,
-    "unchecked": 9
+    "written": 111,
+    "passed": 106,
+    "unchecked": 0
+  },
+  "real": {
+    "meetings": 8,
+    "tasks": 20,
+    "found": 15,
+    "named": 13,
+    "right_person": 13
   }
 }

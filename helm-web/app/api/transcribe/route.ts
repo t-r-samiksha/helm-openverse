@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { addSpeakerLabels, unlabeledTranscript, whisperSegments } from "@/lib/diarize";
 
+export const maxDuration = 300;
+
 const GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 const ALLOWED_TYPES = new Set(["audio/mpeg", "audio/wav", "audio/mp4", "audio/webm", "audio/x-m4a"]);
 const MAX_BYTES = 25 * 1024 * 1024; // Groq hard limit
@@ -60,6 +62,7 @@ export async function POST(req: NextRequest) {
 
   // Format as [MM:SS] text lines so the pipeline can chunk by timestamp
   let transcript: string;
+  let speakers = false;
   if (result.segments && Array.isArray(result.segments) && result.segments.length > 0) {
     // Drops silence/noise segments Whisper invents text for.
     const segments = whisperSegments(result);
@@ -69,6 +72,7 @@ export async function POST(req: NextRequest) {
     const audioBuffer = await file.arrayBuffer();
     try {
       transcript = await addSpeakerLabels(audioBuffer, file.type, segments);
+      speakers = true;
     } catch (err) {
       console.error("Speaker labeling failed, falling back to unlabeled transcript:", err);
       transcript = unlabeledTranscript(segments);
@@ -77,5 +81,5 @@ export async function POST(req: NextRequest) {
     transcript = result.text ?? "";
   }
 
-  return NextResponse.json({ transcript });
+  return NextResponse.json({ transcript, speakers });
 }

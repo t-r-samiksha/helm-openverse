@@ -36,7 +36,7 @@ function Bars({ rows }: { rows: { name: string; note: string; count: Count; helm
 }
 
 export default function ScorecardPage() {
-  const { checking: c, notes: n } = results;
+  const { checking: c, notes: n, real: r } = results;
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 md:px-6">
       <h1 className="font-display text-2xl font-semibold text-white">Scorecard</h1>
@@ -97,7 +97,7 @@ export default function ScorecardPage() {
 
       <section className="mt-10 border-t border-slate-800 pt-6">
         <h2 className="font-display text-lg font-semibold text-white">How well Helm takes notes</h2>
-        <p className="mb-5 mt-1 text-sm text-slate-400">Helm&apos;s own notes from {n.meetings} meetings, compared with a list of what was agreed in each. AI wrote those lists too, so a hand-made check on real meetings comes next.</p>
+        <p className="mb-5 mt-1 text-sm text-slate-400">Helm&apos;s own notes from {n.meetings} meetings, compared with a list of what was agreed in each. AI wrote these meetings and lists.</p>
         <dl className="grid grid-cols-1 gap-6 sm:grid-cols-3">
           {([["Tasks and decisions found", n.found, n.agreed], ["Right person", n.owner_right, n.owners], ["Right deadline", n.deadline_right, n.deadlines]] as const).map(([label, a, b]) => (
             <div key={label}>
@@ -107,12 +107,20 @@ export default function ScorecardPage() {
             </div>
           ))}
         </dl>
+        <h3 className="mt-8 font-display text-base font-semibold text-white">On real recorded meetings</h3>
+        <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
+          Helm found <strong className="text-white">{r.found} of the {r.tasks} tasks</strong> that people had written down for {r.meetings} real meetings, and named the right person for {r.right_person} of the {r.named} it found that belong to someone.
+          It also wrote down many smaller points those lists leave out. An AI compared the lists, and every mark is in the project.
+        </p>
+        <p className="mt-2 text-xs text-slate-400">
+          Meetings: <a className="underline hover:text-slate-200" href="https://groups.inf.ed.ac.uk/ami/corpus/">AMI Meeting Corpus</a>, CC BY 4.0. In English, about 20 to 33 minutes each. Most are design teams playing set roles. Helm read the corpus transcripts, not the audio.
+        </p>
       </section>
 
       <section className="mt-10 border-t border-slate-800 pt-6 text-sm leading-relaxed text-slate-300">
         <h2 className="font-display text-lg font-semibold text-white">How far to trust these numbers</h2>
         <ul className="mt-3 list-disc space-y-2 pl-5">
-          <li>The meetings were written by AI, and we planted the mistakes. Real meetings are messier, so expect lower scores.</li>
+          <li>Except for the real recorded ones, the meetings were written by AI, and we planted the mistakes. Real meetings are messier, so expect lower scores.</li>
           <li>We kept only items that a second AI also agreed with, which removed some confusing ones.</li>
           <li>These {c.meetings} meetings were never used to improve the checker. Ten others were.</li>
           <li>Last measured on {results.measured}. The test code is in the project.</li>

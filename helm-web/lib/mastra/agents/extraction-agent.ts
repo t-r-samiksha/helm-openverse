@@ -63,6 +63,11 @@ REVERSALS (important)
 RULES
 - ONE item per distinct task/decision. Merge across lines.
 - Extract reported/secondhand commitments ("Alex confirmed he'll…") as items.
+- Work handed out by whoever runs the meeting is an action item even if nobody
+  answers ("you'll be working on the design", "marketing, you look into prices",
+  a list of who does what read from a slide). Write one item for EACH person
+  given work, owned by that person, not by the one handing it out.
+- Skip small talk, warm-up games and how the meeting itself is run.
 
 OUTPUT: ONLY JSON, no prose: { "items": [ { ... } ] }
 `;

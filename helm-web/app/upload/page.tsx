@@ -29,6 +29,7 @@ export default function UploadPage() {
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [transcribeStep, setTranscribeStep] = useState<TranscribeStep>("idle");
   const [transcribeError, setTranscribeError] = useState("");
+  const [noSpeakers, setNoSpeakers] = useState(false);
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const startTimeRef = useRef<number>(0);
@@ -106,6 +107,7 @@ export default function UploadPage() {
       }
 
       setTranscript(data.transcript || "");
+      setNoSpeakers(!!data.transcript && data.speakers === false);
       setTranscribeStep("done");
       setMode("text"); // show the transcript in the textarea
     } catch (err) {
@@ -339,6 +341,11 @@ export default function UploadPage() {
             >
               Transcript
             </label>
+            {noSpeakers && (
+              <p role="status" className="mb-2 px-4 py-2.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 text-sm text-amber-800 dark:text-amber-200">
+                Helm could not tell who was speaking. Add names before each line, like &quot;[00:10] Arun: I will book the hall&quot;, or tasks may have no owner.
+              </p>
+            )}
             <textarea
               id="transcript"
               placeholder="[00:00] Speaker: Paste your transcript here..."

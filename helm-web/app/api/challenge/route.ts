@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
     const allowed = checkRateLimit(`challenge:${who}`, 8) && checkRateLimit("challenge:all", 400, 86_400_000);
     if (allowed && hasAdaption()) {
       try {
-        [verdict] = await askVerifier(sample.transcript, [{ text, owner, quote: sample.quote }], [2_000]);
+        [verdict] = await askVerifier(sample.transcript, [{ text, owner, quote: sample.quote }], { delaysMs: [2_000], timeoutMs: 25_000, tries: 1 });
         if (verdict && seen.size < 500) seen.set(key, verdict);
       } catch (e) {
         console.error("Challenge check failed:", e);

@@ -10,12 +10,13 @@ Helm turns meeting recordings into tracked tasks and decisions. It is a TypeScri
 | --- | --- | --- |
 | Web app and API | Next.js 16, React 19, TypeScript | Pages and server routes live in one codebase and one language |
 | AI workflows | Mastra | Workflows, agents, evals and human approval steps, all in TypeScript |
-| Text generation | Groq, `openai/gpt-oss-120b` | Copied source quotes word for word in our tests, which our trust check needs |
+| Meeting notes | Adaption Labs, `qwen4-35b-a3b` | Found more of the tasks people listed for real meetings than our Groq model, and reads long meetings |
+| Other text, backup notes | Groq, `openai/gpt-oss-120b` | Free, fast, and copies source quotes word for word |
 | Transcription | Groq, `whisper-large-v3` | Returns timestamps for each segment of speech |
 | Embeddings | Gemini, `gemini-embedding-001` | 3072-dimension vectors that match our pgvector tables |
 | Speaker labels | Jitsi speaker events, Gemini audio | Whisper gives the words but not who said them |
 | Vector memory | Supabase pgvector | Finds related items by meaning, next to the data they belong to |
-| Second opinion | Adaption Labs, `deepseek-v4.1-flash-1017` | Caught every planted mistake in our test, for about 0.002 credits a meeting |
+| Second opinion | Adaption Labs, `deepseek-v4.1-flash-1017` | Caught every planted mistake in our test, for a small fraction of a credit a meeting |
 | Safety checks | Adaption Labs, `glm-5.3-flash` | Stops attacks on the AI and unsafe nudges |
 | Free backup | Groq, Qwen and `gpt-oss-20b` | Keeps the checks running if Adaption is down |
 | Database, login, live chat | Supabase | Postgres, auth, file storage and realtime updates in one service |
@@ -39,7 +40,7 @@ Groq runs both the language model and Whisper, so one API key covers both. Text 
 
 1. **Gemini:** the free tier was too limited, at about 20 requests a day on the model we could use.
 2. **Featherless with Qwen3-32B:** worked until the subscription lapsed, and extraction then returned nothing.
-3. **Groq with `gpt-oss-120b`:** the current choice, because it quotes transcripts accurately.
+3. **Groq with `gpt-oss-120b`:** still used for answers and briefs, because it quotes transcripts accurately. Its free plan refuses meetings longer than about 20 minutes, so meeting notes moved to Qwen on Adaption Labs.
 
 The Vercel AI SDK made these moves cheap. The provider is set in one file, `helm-web/lib/model.ts`.
 

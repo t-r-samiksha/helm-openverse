@@ -9,13 +9,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { google } from "@ai-sdk/google";
 import { embedMany } from "ai";
-import { extractionAgent } from "@/lib/mastra/agents/extraction-agent";
+import { adaptionChat, hasAdaption } from "@/lib/adaption";
+import { EXTRACTION_INSTRUCTIONS, extractionAgent } from "@/lib/mastra/agents/extraction-agent";
 import { ExtractionResultSchema, type ExtractedItem } from "@/lib/mastra/schemas/item.schema";
 import { scoreExtraction } from "@/lib/mastra/scorers/extraction-scorers";
 import { GENERATION_MODEL_NAME } from "@/lib/model";
 import { withLLMTrace } from "@/lib/observability";
 import { redactPII } from "@/lib/privacy";
 import { checkTranscript } from "@/lib/safety";
+import { firstReadable } from "@/lib/read-items";
 import { withRetry } from "@/lib/retry";
 import { askVerifier, capTrust, type Verdict } from "@/lib/verifier";
 import { chunkTranscript } from "@/lib/transcript-chunks";
@@ -47,23 +49,34 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 }
 
 // ── 2. Extract ───────────────────────────────────────────────────────────────
+/**
+ * Found more of the tasks people wrote down in real meetings than the Groq model, and
+ * takes meetings too long for Groq's free plan. Not the model that checks the notes.
+ */
+const NOTES_MODEL = process.env.NOTES_MODEL || "qwen4-35b-a3b";
+
 async function extract(transcript: string): Promise<ExtractedItem[]> {
-  const response = await withRetry(
-    () =>
-      withLLMTrace(
-        { model: GENERATION_MODEL_NAME, endpoint: "/api/pipeline", label: "pipeline-extraction" },
-        () => extractionAgent.generate([{ role: "user", content: transcript }])
-      ),
-    { label: "pipeline-extraction" }
-  );
-  const raw = response.text;
-  const [a, b] = [raw.indexOf("{"), raw.lastIndexOf("}")];
-  if (a < 0 || b < a) throw new Error("The AI did not return a readable list of items. Please try again.");
-  const cleaned = raw.slice(a, b + 1);
-  const parsed = JSON.parse(cleaned);
+  const groq = async () =>
+    (
+      await withRetry(
+        () =>
+          withLLMTrace(
+            { model: GENERATION_MODEL_NAME, endpoint: "/api/pipeline", label: "pipeline-extraction" },
+            () => extractionAgent.generate([{ role: "user", content: transcript }])
+          ),
+        { label: "pipeline-extraction" }
+      )
+    ).text;
+  const adaption = () =>
+    adaptionChat(
+      NOTES_MODEL,
+      [{ role: "system", content: EXTRACTION_INSTRUCTIONS }, { role: "user", content: transcript }],
+      { maxTokens: 16_000, timeoutMs: 90_000, delaysMs: [5_000] }
+    );
+  const { reply, items: found } = await firstReadable([hasAdaption() ? adaption : groq, groq]);
 
   try {
-    console.log("[pipeline] extraction scorers:", JSON.stringify(await scoreExtraction(cleaned)));
+    console.log("[pipeline] extraction scorers:", JSON.stringify(await scoreExtraction(reply.slice(reply.indexOf("{"), reply.lastIndexOf("}") + 1))));
   } catch (e) {
     console.error("[pipeline] scorer run failed:", e);
   }
@@ -71,7 +84,7 @@ async function extract(transcript: string): Promise<ExtractedItem[]> {
   // Validate item by item: one malformed item must not lose the others.
   const shape = ExtractionResultSchema.shape.items.element;
   const items: ExtractedItem[] = [];
-  for (const candidate of Array.isArray(parsed.items) ? parsed.items : []) {
+  for (const candidate of found) {
     // Models write null for "not stated"; the schema expects the key to be absent.
     const clean = Object.fromEntries(Object.entries(candidate ?? {}).filter(([, v]) => v !== null));
     const deadline = clean.deadline as { raw?: unknown } | undefined;
