@@ -1,9 +1,11 @@
 import { generateText } from "ai";
 import { google } from "@ai-sdk/google";
 import { GEMINI_ONLY_MODEL_NAME } from "@/lib/model";
+import { firstAnswer } from "@/lib/retry";
 
 /**
- * Tried in order: Google's free models are often busy for minutes at a time.
+ * Google's free models are often busy for minutes at a time, so the next one
+ * joins in when the one before has not answered after HEAD_START_MS.
  * No "lite" models: those put real names on the wrong voice, which is worse
  * than no name.
  */
@@ -12,6 +14,7 @@ const LABEL_MODELS = [
   { name: "gemini-3.6-flash", timeoutMs: 40_000 },
   { name: "gemini-3.5-flash", timeoutMs: 80_000 },
 ];
+const HEAD_START_MS = 15_000;
 
 function formatTime(seconds: number): string {
   const mins = Math.floor(seconds / 60);
@@ -156,10 +159,10 @@ Return ONLY a JSON array of exactly ${segments.length} strings (speaker labels o
 
 ${numbered}`;
 
-  const ask = async (model: string, timeoutMs: number): Promise<string[]> => {
+  const ask = async (model: string, timeoutMs: number, stop: AbortSignal): Promise<string[]> => {
     const { text } = await generateText({
       model: google(model),
-      abortSignal: AbortSignal.timeout(timeoutMs), // A busy model can hang for minutes.
+      abortSignal: AbortSignal.any([stop, AbortSignal.timeout(timeoutMs)]), // A busy model can hang for minutes.
       maxRetries: 0, // The next model is a better bet than asking a busy one again.
       messages: [
         {
@@ -179,19 +182,15 @@ ${numbered}`;
   };
 
   // Without speakers, "I will do it" has no owner, so this is worth several tries.
-  let labels: string[] | undefined;
-  let last: unknown;
-  for (const { name, timeoutMs } of LABEL_MODELS) {
-    try {
-      labels = await ask(name, timeoutMs);
-      break;
-    } catch (err) {
-      last = err;
-      console.warn(`[diarize] ${name} failed:`, String((err as Error)?.message ?? err).slice(0, 200));
-    }
-  }
-  if (!labels) throw last;
-  const speakers = labels;
+  const speakers = await firstAnswer(
+    LABEL_MODELS.map(({ name, timeoutMs }) => (stop: AbortSignal) =>
+      ask(name, timeoutMs, stop).catch((err) => {
+        if (!stop.aborted) console.warn(`[diarize] ${name} failed:`, String((err as Error)?.message ?? err).slice(0, 200));
+        throw err;
+      })
+    ),
+    HEAD_START_MS
+  );
 
   return segments
     .map((s, i) => `[${formatTime(s.start)}] ${speakers[i]}: ${s.text}`)

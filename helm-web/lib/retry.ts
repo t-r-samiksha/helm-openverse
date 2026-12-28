@@ -48,3 +48,34 @@ export async function withRetry<T>(
     }
   }
 }
+
+/**
+ * Starts the first task, and the next one after `headStartMs` or as soon as one fails.
+ * Returns the first good answer and stops the rest. Throws the last error if all fail.
+ */
+export function firstAnswer<T>(tasks: ((stop: AbortSignal) => Promise<T>)[], headStartMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const stop = new AbortController();
+    let next = 0;
+    let failed = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const start = () => {
+      clearTimeout(timer);
+      if (next >= tasks.length || stop.signal.aborted) return;
+      const task = tasks[next++];
+      if (next < tasks.length) timer = setTimeout(start, headStartMs);
+      task(stop.signal).then(
+        (answer) => {
+          clearTimeout(timer);
+          resolve(answer);
+          stop.abort();
+        },
+        (error) => {
+          if (++failed === tasks.length) reject(error);
+          else start();
+        }
+      );
+    };
+    start();
+  });
+}
