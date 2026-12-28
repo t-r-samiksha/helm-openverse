@@ -6,7 +6,8 @@
  *
  * One call per meeting, so it stays cheap. Measured in tests/verifier.eval.ts.
  */
-import { withRetry } from "./retry.ts";
+import { adaptionChat, hasAdaption } from "./adaption.ts";
+import { groqChat } from "./groq.ts";
 
 export const VERDICTS = ["supported", "wrong_owner", "wrong_deadline", "wrong_amount", "not_agreed", "invented"] as const;
 export type Verdict = {
@@ -82,28 +83,35 @@ export function capTrust(trust: number, v: Verdict | null): number {
 
 export const VERIFIER_MODEL = process.env.VERIFIER_MODEL || "deepseek-v4.1-flash-1017";
 
-/** One call for the whole meeting. Throws if the service is down; the caller decides what that means. */
-export async function askVerifier(transcript: string, claims: Claim[]): Promise<(Verdict | null)[]> {
+/** Free backup on Groq. Not the model that writes the notes, so it is still a second opinion. */
+export const BACKUP_MODEL = process.env.VERIFIER_BACKUP_MODEL || "qwen/qwen3.8-27b";
+
+/** One call for the whole meeting. Throws if both services are down; the caller decides what that means. */
+export async function askVerifier(transcript: string, claims: Claim[], delaysMs = [5_000]): Promise<(Verdict | null)[]> {
   if (!claims.length) return [];
-  const { system, prompt } = verifierPrompt(transcript, claims);
-  return withRetry(
-    async () => {
-      const res = await fetch("https://api.prod.adaptionlabs.ai/api/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${process.env.ADAPTION_API_KEY}` },
-        body: JSON.stringify({
-          model: VERIFIER_MODEL,
-          temperature: 0,
-          max_tokens: 8000,
-          messages: [{ role: "system", content: system }, { role: "user", content: prompt }],
-        }),
-        signal: AbortSignal.timeout(60_000),
-      });
-      if (!res.ok) throw Object.assign(new Error(`Helm Verifier → ${res.status}: ${(await res.text()).slice(0, 200)}`), { statusCode: res.status });
-      const r = await res.json();
-      return readVerdicts(r.choices?.[0]?.message?.content ?? "", claims.length);
-    },
-    // Adaption asks for a full minute after a rate limit.
-    { label: "verifier", delaysMs: [5_000, 60_000] }
-  );
+  const main = async (some: Claim[]) => {
+    const { system, prompt } = verifierPrompt(transcript, some);
+    const reply = await adaptionChat(VERIFIER_MODEL, [{ role: "system", content: system }, { role: "user", content: prompt }], { delaysMs });
+    return readVerdicts(reply, some.length);
+  };
+  const backup = async (some: Claim[]) => {
+    const { system, prompt } = verifierPrompt(transcript, some);
+    const reply = await groqChat(BACKUP_MODEL, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens: 4000, delaysMs, extra: { reasoning_format: "hidden" } });
+    return readVerdicts(reply, some.length);
+  };
+
+  let verdicts: (Verdict | null)[] = claims.map(() => null);
+  for (const provider of hasAdaption() ? [main, backup] : [backup]) {
+    const left = claims.flatMap((c, i) => (verdicts[i] ? [] : [{ c, i }]));
+    if (!left.length) break;
+    try {
+      const answers = await provider(left.map((l) => l.c));
+      verdicts = verdicts.slice();
+      left.forEach((l, k) => (verdicts[l.i] = answers[k]));
+    } catch (e) {
+      console.error("Helm Verifier: one service unavailable:", e);
+      if (provider === backup && verdicts.every((v) => !v)) throw e;
+    }
+  }
+  return verdicts;
 }

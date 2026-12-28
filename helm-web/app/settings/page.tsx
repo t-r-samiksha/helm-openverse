@@ -198,7 +198,7 @@ export default function SettingsPage() {
           <div className="space-y-2">
             <HealthRow label="Supabase" s={health.services.supabase} />
             <HealthRow label="Vector store (Supabase pgvector)" s={health.services.vector_store} />
-            <HealthRow label="Enkrypt AI" s={health.services.enkrypt} />
+            <HealthRow label="Helm Verifier" s={health.services.verifier} />
             <HealthRow label={`Gemini (${health.services.gemini?.model ?? "—"})`} s={health.services.gemini} />
             <HealthRow label={`Groq (Whisper + ${health.services.groq?.model ?? "LLM"})`} s={health.services.groq} />
             <HealthRow label="Slack webhook" s={health.services.slack} />
@@ -212,7 +212,7 @@ export default function SettingsPage() {
           <ConfigRow k="Embedding model" v="gemini-embedding-001 (3072d)" />
           <ConfigRow k="Vector tables (pgvector)" v="item_embeddings, transcript_chunks, document_chunks" />
           <ConfigRow k="Trust thresholds" v=">0.85 auto · 0.60–0.85 review · <0.60 quarantine" />
-          <ConfigRow k="Enkrypt checkpoints" v="4 active — injection, adherence, PII, policy" />
+          <ConfigRow k="Checks" v="Personal details, attacks on the AI, unsupported items, unsafe nudges" />
           <ConfigRow k="Mastra workflows" v="6 registered" />
           <ConfigRow k="Mastra agents" v="2 registered" />
           <ConfigRow k="Mastra scorers" v="4 registered" />
@@ -281,7 +281,7 @@ export default function SettingsPage() {
           <ConfigRow k="Rate limiting" v="60 req/min per IP on pipeline & search endpoints" />
           <ConfigRow k="Transport security" v="All external API calls use HTTPS / TLS 1.3" />
           <ConfigRow k="Encryption at rest" v="Supabase enforces AES-256" />
-          <ConfigRow k="PII handling" v="4-checkpoint Enkrypt AI safety layer active" />
+          <ConfigRow k="PII handling" v="Hidden before storage and before any AI sees the text" />
           <ConfigRow k="Input validation" v="Zod schema validation + XSS sanitization" />
           <p className="pt-1 text-xs text-slate-600">
             Full report:{" "}

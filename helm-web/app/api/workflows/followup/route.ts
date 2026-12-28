@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { mastra } from "@/lib/mastra-instance";
 
 // POST /api/workflows/followup — executes the real Mastra HITL followup workflow.
-// It drafts a nudge, runs the Enkrypt policy check, then SUSPENDS at the
+// It drafts a nudge, runs the policy check, then SUSPENDS at the
 // human-approval step; the suspend payload (draft) + runId are returned so a
 // second call could resume() it. (Additive; does not touch /api/followup/*.)
 //

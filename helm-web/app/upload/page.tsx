@@ -164,7 +164,7 @@ export default function UploadPage() {
         </h2>
         <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
           Paste a transcript or upload an audio file. Helm extracts decisions and action items,
-          validates each with Enkrypt, and stores them to your dashboard.
+          checks each one against what was said, and adds them to your dashboard.
         </p>
 
         {/* Mode tabs */}

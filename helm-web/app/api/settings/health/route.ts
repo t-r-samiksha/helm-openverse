@@ -33,7 +33,7 @@ export async function GET() {
       services: {
         supabase: { ok: supabaseOk, detail: supabaseDetail },
         vector_store: { ok: vectors.ok, detail: vectors.detail },
-        enkrypt: { ok: has("ENKRYPT_API_KEY"), detail: has("ENKRYPT_API_KEY") ? "API key configured" : "ENKRYPT_API_KEY missing" },
+        verifier: { ok: has("ADAPTION_API_KEY") || has("GROQ_API_KEY"), detail: has("ADAPTION_API_KEY") ? "Adaption, with Groq as backup" : "Groq backup only (ADAPTION_API_KEY missing)" },
         gemini: {
           ok: has("GOOGLE_GENERATIVE_AI_API_KEY"),
           detail: has("GOOGLE_GENERATIVE_AI_API_KEY")

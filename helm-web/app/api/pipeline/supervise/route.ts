@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { mastra } from "@/lib/mastra";
 
 // POST /api/pipeline/supervise — runs the registered pipelineSupervisorWorkflow
-// (extract → validate → Enkrypt trust → Enkrypt PII → eval score) over a
+// (extract → validate → trust → PII → eval score) over a
 // transcript. Body: { transcript: string, title?: string }. Read-only: returns
 // the orchestration result without writing to Supabase or the vector store.
 export async function POST(req: NextRequest) {

@@ -8,11 +8,11 @@ export async function GET() {
       data_encryption: {
         at_rest: "AES-256 via Supabase Postgres encryption",
         in_transit:
-          "TLS 1.3 enforced on all external API calls (Supabase, Enkrypt, Gemini, Groq)",
+          "TLS 1.3 enforced on all external API calls (Supabase, Adaption, Gemini, Groq)",
       },
       pii_handling: {
-        detection: "Enkrypt AI PII detector + regex fallback",
-        redaction: "Applied before storage (Checkpoint 3)",
+        detection: "Pattern matching on our own server (phone, email, PAN, Aadhaar, card, UPI, bank account)",
+        redaction: "Applied before storage and before any AI sees the text",
         checkpoints_active: 4,
       },
       data_minimization: {

@@ -1,5 +1,5 @@
 import { Agent } from "@mastra/core/agent";
-import { generationModel } from "@/lib/model";
+import { generationModel } from "../../model.ts";
 
 /**
  * The single extraction agent, shared by every ingest path: the upload

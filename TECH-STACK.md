@@ -1,8 +1,8 @@
 # Helm tech stack and why we chose it
 
-Last updated: 24 December 2026
+Last updated: 28 December 2026
 
-Helm turns meeting recordings into tracked tasks and decisions. It is a TypeScript app built on Next.js and Supabase, with Mastra running the AI workflows, Qdrant as its memory and Enkrypt AI checking what the AI produces.
+Helm turns meeting recordings into tracked tasks and decisions. It is a TypeScript app built on Next.js and Supabase, with Mastra running the AI workflows, Supabase pgvector as its memory and a second AI, on Adaption Labs, checking what the first one produces.
 
 ## The stack at a glance
 
@@ -12,10 +12,12 @@ Helm turns meeting recordings into tracked tasks and decisions. It is a TypeScri
 | AI workflows | Mastra | Workflows, agents, evals and human approval steps, all in TypeScript |
 | Text generation | Groq, `openai/gpt-oss-120b` | Copied source quotes word for word in our tests, which our trust check needs |
 | Transcription | Groq, `whisper-large-v3` | Returns timestamps for each segment of speech |
-| Embeddings | Gemini, `gemini-embedding-001` | 3072-dimension vectors that match our Qdrant collections |
+| Embeddings | Gemini, `gemini-embedding-001` | 3072-dimension vectors that match our pgvector tables |
 | Speaker labels | Jitsi speaker events, Gemini audio | Whisper gives the words but not who said them |
-| Vector memory | Qdrant | Finds related items by meaning and filters them by project or review state |
-| AI safety | Enkrypt AI | Checks for prompt injection, unsupported claims, personal data and policy breaches |
+| Vector memory | Supabase pgvector | Finds related items by meaning, next to the data they belong to |
+| Second opinion | Adaption Labs, `deepseek-v4.1-flash-1017` | Caught every planted mistake in our test, for about 0.002 credits a meeting |
+| Safety checks | Adaption Labs, `glm-5.3-flash` | Stops attacks on the AI and unsafe nudges |
+| Free backup | Groq, Qwen and `gpt-oss-20b` | Keeps the checks running if Adaption is down |
 | Database, login, live chat | Supabase | Postgres, auth, file storage and realtime updates in one service |
 | Meeting rooms | Jitsi | Embeds video calls in the app, so we did not build our own |
 | Email and alerts | Resend, Slack webhooks | Simple HTTP calls for follow-ups, reminders and reports |
@@ -43,31 +45,33 @@ The Vercel AI SDK made these moves cheap. The provider is set in one file, `helm
 
 ### Gemini: embeddings and speaker labels
 
-Embeddings stayed on Gemini because its embedding quota is separate from text generation. Changing the embedding model would also mean re-indexing everything in Qdrant.
+Embeddings stayed on Gemini because its embedding quota is separate from text generation. Changing the embedding model would also mean re-indexing everything.
 
 For calls held in Helm, Jitsi's own speaker events can label who spoke at no cost. For uploaded audio, Gemini listens to the file and assigns the names. If that fails, the transcript is kept without labels.
 
-### Qdrant: long-term memory
+### Supabase pgvector: long-term memory
 
-Qdrant stores meeting items, transcript chunks and project documents in three collections. It powers four features:
+Three tables store meeting items, transcript chunks and project documents. They power four features:
 
 - Search by meaning across past meetings
 - Answers that cite the meeting they came from
 - Links between tasks that depend on each other
 - Alerts when a new decision contradicts an older one
 
-Items that fail the trust check are never added to Qdrant, so they cannot appear in search results.
+Items that fail the trust check are never added to these tables, so they cannot appear in search results.
 
-### Enkrypt AI: safety checks
+### Adaption Labs: the second opinion
+
+Language models can invent owners, deadlines or budgets. A different model reads the whole meeting and judges every item, then fixed rules check the quote, owner, deadline and amount.
 
 | Check | When it runs | What happens |
 | --- | --- | --- |
-| Prompt injection | Before the transcript reaches the language model | A flagged transcript is rejected |
-| Adherence and relevancy | After extraction, for each item | Sets a trust score: accept, review or quarantine |
-| Personal data | Before storage | Detected details are redacted |
-| Policy and toxicity | On each follow-up draft | A flagged draft is blocked |
+| Personal details | First, on our own server | Details are hidden before any AI sees the text |
+| Attack on the AI | Before the notes are written | A flagged transcript is rejected |
+| Helm Verifier and rules | After the notes are written | Accept, send to the lead with a fix, or quarantine |
+| Nudge check | On each follow-up draft | A flagged draft is blocked |
 
-Language models can invent owners, deadlines or budgets. The adherence check compares each item with the transcript, so an unsupported claim scores 0 and is quarantined.
+Helm used Enkrypt AI for this at first. We replaced it because our plan allowed only 10 calls a minute, and because it judged one quoted line at a time instead of the whole meeting.
 
 ## App, data and integrations
 
@@ -79,7 +83,7 @@ Next.js serves the pages and the API routes, so the web app needs no separate se
 
 Meetings, items, owners and approvals are related records, which suits Postgres. Supabase also handles login, stores uploaded documents and pushes new chat messages to the browser, which avoids three more services.
 
-Supabase and Qdrant do different jobs. Supabase holds the official record, while Qdrant finds things by meaning.
+The record and the vector search live in the same database, so an item the lead rejects leaves search at once.
 
 ### Interface libraries
 

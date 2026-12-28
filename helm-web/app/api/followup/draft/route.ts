@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { mastra, followupRuns } from "@/lib/mastra";
+import { LANGUAGES, languageOf, type Language } from "@/lib/language";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -12,7 +13,7 @@ function daysBetween(a: string, b: string): number {
 }
 
 // POST /api/followup/draft — runs the real Mastra followupHitlWorkflow: the
-// draft + Enkrypt policy steps execute, then the workflow SUSPENDS at the
+// draft + policy steps execute, then the workflow SUSPENDS at the
 // human-approval step. The suspended run is kept in memory (keyed by the
 // escalation_logs id) so /api/followup/resolve can resume() it.
 export async function POST(req: NextRequest) {
@@ -75,12 +76,15 @@ export async function POST(req: NextRequest) {
     // existing inputData fields (item_text + deadline), since the prompt itself
     // lives inside the workflow and isn't edited here.
     let meetingLabel = "";
+    // The lead can choose; otherwise write the way the owner talks.
+    let language: Language = LANGUAGES.find((l) => l === body.language) ?? "English";
     if (item.meeting_id) {
       const { data: meeting } = await supabase
         .from("meetings")
-        .select("title, date")
+        .select("title, date, transcript_text")
         .eq("id", item.meeting_id)
         .single();
+      if (!LANGUAGES.includes(body.language)) language = languageOf(item.owner, meeting?.transcript_text);
       if (meeting?.title) {
         const when = meeting.date ? ` on ${String(meeting.date).split("T")[0]}` : "";
         meetingLabel = ` (agreed in "${meeting.title}"${when})`;
@@ -114,6 +118,7 @@ export async function POST(req: NextRequest) {
         deadline: enrichedDeadline,
         days_overdue: daysOverdue,
         tier,
+        language,
         manager_cc: managerName || undefined,
       },
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -133,7 +138,7 @@ export async function POST(req: NextRequest) {
     const draft: string = payload.draft ?? "";
     const policyPassed: boolean = payload.policy_passed ?? false;
 
-    // Enkrypt Checkpoint 4 hard gate — a draft that fails policy never enters
+    // Hard gate — a draft that fails policy never enters
     // the approval queue (and we drop the suspended run).
     if (!policyPassed) {
       return NextResponse.json(
@@ -163,6 +168,7 @@ export async function POST(req: NextRequest) {
       run_id: run.runId,
       tier,
       draft,
+      language,
       policy_passed: true,
       needs_attention: false,
       owner: item.owner,

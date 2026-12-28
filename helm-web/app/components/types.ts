@@ -4,8 +4,9 @@
 export type ItemStatus = "open" | "in_progress" | "at_risk" | "blocked" | "done";
 export type ItemType = "decision" | "action_item";
 
-/** items.enkrypt_checks: AI scores plus Helm's own rule checks (lib/evidence.ts). */
-export type EnkryptChecks = {
+/** items.enkrypt_checks: the second opinion plus Helm's own rule checks (lib/evidence.ts). */
+export type ItemChecks = {
+  // Older items only.
   adherence_score?: number;
   relevancy_score?: number;
   unavailable?: boolean;
@@ -32,7 +33,7 @@ export type Item = {
   depends_on: string[] | null;
   supersedes_hint: string | null;
   supersedes_id: string | null;
-  enkrypt_checks?: EnkryptChecks | null;
+  enkrypt_checks?: ItemChecks | null;
   review_reason?: string | null;
   created_at: string;
 };

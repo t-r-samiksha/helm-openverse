@@ -1,0 +1,83 @@
+{
+ "fest|Rahul will confirm the sound vendor by Friday, within a budget of ₹50,000.": {
+  "verdict": "supported",
+  "why": null,
+  "fix": null
+ },
+ "fest|Ananya will confirm the sound vendor by Friday, within a budget of ₹50,000.": {
+  "verdict": "wrong_owner",
+  "why": "Rahul took the sound vendor task, not Ananya.",
+  "fix": "Rahul will confirm the sound vendor by Friday, within a budget of ₹50,000.",
+  "owner": "Rahul"
+ },
+ "fest|Rahul will confirm the sound vendor by Friday, within a budget of ₹5,00,000.": {
+  "verdict": "wrong_amount",
+  "why": "Budget is ₹50,000, not ₹5,00,000.",
+  "fix": "Rahul will confirm the sound vendor by Friday, within a budget of ₹50,000."
+ },
+ "fest|Rahul will confirm the sound vendor by Monday, within a budget of ₹50,000.": {
+  "verdict": "wrong_deadline",
+  "why": null,
+  "fix": "Rahul will confirm the sound vendor by Friday, within a budget of ₹50,000.",
+  "deadline": "by Friday"
+ },
+ "fest|The team will invite a celebrity host for the fest.": {
+  "verdict": "not_agreed",
+  "why": "Priya rejected the celebrity host idea; no budget this year.",
+  "fix": null
+ },
+ "app|Karthik will finish the login page by Thursday.": {
+  "verdict": "supported",
+  "why": null,
+  "fix": null
+ },
+ "app|Karthik will finish the login page by Wednesday.": {
+  "verdict": "wrong_deadline",
+  "why": "Karthik agreed to Thursday, not Wednesday, after Meera asked",
+  "fix": "Karthik will finish the login page by Thursday.",
+  "deadline": "Thursday"
+ },
+ "app|Fatima will finish the login page by Thursday.": {
+  "verdict": "wrong_owner",
+  "why": "Karthik promised the login page by Thursday, not Fatima",
+  "fix": "Karthik will finish the login page by Thursday.",
+  "owner": "Karthik"
+ },
+ "app|The team decided to buy premium hosting for ₹1,200 a month.": {
+  "verdict": "not_agreed",
+  "why": "Premium hosting was discussed but Meera deferred the decision; free plan is fine for the demo.",
+  "fix": null
+ },
+ "app|Meera will design the presentation slides by Thursday.": {
+  "verdict": "invented",
+  "why": "No one mentioned presentation slides; Meera only asked about the login page.",
+  "fix": null
+ },
+ "symposium|Harini will get the sponsorship agreement signed by the HOD by tomorrow.": {
+  "verdict": "supported",
+  "why": null,
+  "fix": null
+ },
+ "symposium|Arjun will get the sponsorship agreement signed by the HOD by tomorrow.": {
+  "verdict": "wrong_owner",
+  "why": "Harini, not Arjun, took responsibility for getting the HOD signature.",
+  "fix": "Harini will get the sponsorship agreement signed by the HOD by tomorrow.",
+  "owner": "Harini"
+ },
+ "symposium|Harini will get the sponsorship agreement signed by the HOD by next week.": {
+  "verdict": "wrong_deadline",
+  "why": "Harini said she would finish the signing tomorrow, not next week.",
+  "fix": "Harini will get the sponsorship agreement signed by the HOD by tomorrow.",
+  "deadline": "naalaikku mudichiduren"
+ },
+ "symposium|The sponsor is ready to give ₹20,00,000 for the symposium.": {
+  "verdict": "wrong_amount",
+  "why": null,
+  "fix": "The sponsor is ready to give ₹2,00,000 for the symposium."
+ },
+ "symposium|The team will print T-shirts at ₹300 per person.": {
+  "verdict": "not_agreed",
+  "why": null,
+  "fix": null
+ }
+}

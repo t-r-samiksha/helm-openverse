@@ -5,7 +5,7 @@ import { useManagerGuard } from "../lib/useRole";
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
-import type { EnkryptChecks } from "../components/types";
+import type { ItemChecks } from "../components/types";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -25,7 +25,7 @@ type Item = {
   review_reason?: string | null;
   source_quote: string | null;
   meeting_id: string;
-  enkrypt_checks?: EnkryptChecks | null;
+  enkrypt_checks?: ItemChecks | null;
 };
 
 type DirUser = { id: string; name: string; email: string | null };

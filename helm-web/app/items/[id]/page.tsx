@@ -2,6 +2,7 @@
 import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
+import { LANGUAGES } from "@/lib/language";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -34,6 +35,7 @@ export default function ItemDetailPage() {
   const [form, setForm] = useState({ text: "", owner: "", deadline_raw: "", status: "open" as ItemStatus });
   const [saving, setSaving] = useState(false);
   const [drafting, setDrafting] = useState(false);
+  const [language, setLanguage] = useState("");
   const [draftResult, setDraftResult] = useState<
     { kind: "success"; owner: string; draft: string } | { kind: "error"; message: string } | null
   >(null);
@@ -125,7 +127,7 @@ export default function ItemDetailPage() {
       const res = await apiFetch("/api/followup/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item_id: item.id }),
+        body: JSON.stringify({ item_id: item.id, language: language || undefined }),
       });
       const data = await res.json();
       if (data.escalation_id) {
@@ -402,6 +404,20 @@ export default function ItemDetailPage() {
                 >
                   ✓ Mark done
                 </button>
+              )}
+              {isManager && (item.status === "at_risk" || item.status === "blocked") && (
+                <select
+                  aria-label="Language of the follow-up"
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  disabled={drafting}
+                  className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">The way they talk</option>
+                  {LANGUAGES.map((l) => (
+                    <option key={l} value={l}>{l}</option>
+                  ))}
+                </select>
               )}
               {isManager && (item.status === "at_risk" || item.status === "blocked") && (
                 <button

@@ -5,7 +5,7 @@ import { google } from "@ai-sdk/google";
  * Text generation runs on Groq (OpenAI-compatible), using the same
  * GROQ_API_KEY as Whisper transcription. Default model: openai/gpt-oss-120b,
  * chosen because in extraction tests it copied source_quote verbatim from
- * the transcript, and Enkrypt adherence scoring depends on that.
+ * the transcript, and the evidence checks depend on that.
  *
  * History: Gemini's free tier was unworkable (404 on new keys for 2.5-flash,
  * limit:0 on 2.0-flash, 20 req/day on flash-latest). Generation then moved to

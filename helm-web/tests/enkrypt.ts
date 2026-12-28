@@ -1,14 +1,26 @@
-/** Enkrypt AI calls, and how its two scores become a starting trust score. */
-import { withRetry } from "./retry.ts";
+/** How Helm checked items before Helm Verifier. Kept only so the scorecard can compare the two. */
+import { withRetry } from "../lib/retry.ts";
 
 const BASE = "https://api.enkryptai.com";
 
-export async function enkryptPost(path: string, body: unknown) {
-  // Enkrypt enforces a per-minute rate limit (429); a meeting with many items
-  // makes ~4 calls per item, so retry transient failures instead of failing
-  // the whole upload.
+// Our Enkrypt plan allows 10 calls a minute (X-Enkrypt-Ratelimit-Limit-Min). Waiting our turn is
+// faster than being refused and retrying.
+const PER_MINUTE = 10;
+const calls: number[] = []; // start times, booked in advance
+async function myTurn(maxWaitMs: number) {
+  const now = Date.now();
+  while (calls.length && calls[0] < now - 60_000) calls.shift();
+  const last = calls.at(-1) ?? 0;
+  const at = Math.max(now, last + 400, calls.length >= PER_MINUTE ? calls[calls.length - PER_MINUTE] + 60_500 : 0);
+  if (at - now > maxWaitMs) throw new Error("Enkrypt queue is full");
+  calls.push(at);
+  await new Promise((r) => setTimeout(r, at - now));
+}
+
+export async function enkryptPost(path: string, body: unknown, maxWaitMs = 100_000) {
   return withRetry(
     async () => {
+      await myTurn(maxWaitMs);
       const res = await fetch(BASE + path, {
         method: "POST",
         headers: { "Content-Type": "application/json", apikey: process.env.ENKRYPT_API_KEY! },

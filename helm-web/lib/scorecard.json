@@ -1,0 +1,87 @@
+{
+  "measured": "2026-12-28",
+  "checking": {
+    "meetings": 35,
+    "verifier": {
+      "mistakes": {
+        "caught": 167,
+        "of": 167
+      },
+      "false_alarms": {
+        "caught": 0,
+        "of": 71
+      },
+      "by_mistake": {
+        "invented": {
+          "caught": 35,
+          "of": 35
+        },
+        "not_agreed": {
+          "caught": 70,
+          "of": 70
+        },
+        "wrong_amount": {
+          "caught": 16,
+          "of": 16
+        },
+        "wrong_deadline": {
+          "caught": 21,
+          "of": 21
+        },
+        "wrong_owner": {
+          "caught": 25,
+          "of": 25
+        }
+      },
+      "by_language": {
+        "English": {
+          "caught": 62,
+          "of": 62
+        },
+        "Hinglish": {
+          "caught": 55,
+          "of": 55
+        },
+        "Tanglish": {
+          "caught": 50,
+          "of": 50
+        }
+      }
+    },
+    "same": {
+      "items": 142,
+      "meetings": 20,
+      "right": 42,
+      "rules": {
+        "caught": 12,
+        "of": 100
+      },
+      "before": {
+        "caught": 82,
+        "of": 100
+      },
+      "verifier": {
+        "caught": 100,
+        "of": 100
+      },
+      "false_alarms": {
+        "rules": 0,
+        "before": 5,
+        "verifier": 0
+      }
+    }
+  },
+  "notes": {
+    "at": "2026-12-28",
+    "meetings": 15,
+    "agreed": 60,
+    "found": 60,
+    "owners": 51,
+    "owner_right": 48,
+    "deadlines": 39,
+    "deadline_right": 39,
+    "written": 107,
+    "passed": 99,
+    "unchecked": 9
+  }
+}

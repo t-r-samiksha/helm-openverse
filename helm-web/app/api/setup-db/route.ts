@@ -10,7 +10,7 @@ const supabase = createClient(
 const SETUP_SQL = `
 -- Helm extended schema (idempotent)
 
--- Real per-check Enkrypt breakdown (adherence/relevancy scores, financial-claim
+-- Real per-check breakdown (adherence/relevancy scores, financial-claim
 -- flag) captured at extraction time, so /api/items/[id]/trust can return actual
 -- data instead of guessing from the single trust_score number.
 ALTER TABLE items ADD COLUMN IF NOT EXISTS enkrypt_checks JSONB;

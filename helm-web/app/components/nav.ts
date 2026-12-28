@@ -13,6 +13,8 @@ import {
   MailCheck,
   Settings,
   Activity,
+  Swords,
+  Target,
   type LucideIcon,
 } from "lucide-react";
 
@@ -28,7 +30,7 @@ export type NavItem = {
 
 /**
  * Single source of truth for the sidebar navigation order and the topbar
- * breadcrumb labels. Grouped into Workspace · Insight · You.
+ * breadcrumb labels. Grouped into Workspace · Insight · Proof · You.
  */
 export const NAV_ITEMS: NavItem[] = [
   { label: "Dashboard", href: "/", icon: LayoutDashboard, group: "Workspace" },
@@ -44,6 +46,8 @@ export const NAV_ITEMS: NavItem[] = [
   { label: "Review Queue", href: "/review", icon: ShieldCheck, group: "Insight" },
   { label: "Approval Queue", href: "/followups", icon: MailCheck, group: "Insight" },
   { label: "Observability", href: "/observability", icon: Activity, group: "Insight" },
+  { label: "Try to fool Helm", href: "/challenge", icon: Swords, group: "Proof" },
+  { label: "Scorecard", href: "/scorecard", icon: Target, group: "Proof" },
   { label: "Settings", href: "/settings", icon: Settings, group: "You" },
 ];
 
@@ -54,6 +58,8 @@ export const EMPLOYEE_NAV_ITEMS: NavItem[] = [
   { label: "Chat", href: "/chat", icon: MessageSquare, badge: "chat", group: "Workspace" },
   { label: "Calendar", href: "/calendar", icon: Calendar, group: "Workspace" },
   { label: "Search", href: "/search", icon: Search, group: "Workspace" },
+  { label: "Try to fool Helm", href: "/challenge", icon: Swords, group: "Proof" },
+  { label: "Scorecard", href: "/scorecard", icon: Target, group: "Proof" },
   { label: "Settings", href: "/settings", icon: Settings, group: "You" },
 ];
 

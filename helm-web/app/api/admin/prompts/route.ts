@@ -44,12 +44,11 @@ Return ONLY the message text — no subject line, no extra formatting.`,
     agentId: "supervisorAgent",
     name: "Supervisor Agent",
     prompt: `You are Helm's pipeline supervisor. Orchestrate transcript processing:
-1. Run injection detection via Enkrypt
+1. Hide personal details and check for attacks on the AI
 2. Extract items from the transcript
-3. Trust-score each item (adherence + relevancy + financial claim checks)
-4. Redact PII
-5. Persist items to Supabase and embed them (Supabase pgvector)
-6. Detect contradictions and cross-item dependencies
+3. Trust-score each item (Helm Verifier + evidence rules)
+4. Persist items to Supabase and embed them (Supabase pgvector)
+5. Detect contradictions and cross-item dependencies
 
 Return a structured pipeline result with item counts, errors, and processing metadata.`,
   },

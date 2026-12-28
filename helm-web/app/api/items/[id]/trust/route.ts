@@ -7,7 +7,7 @@ const supabase = createClient(
 );
 
 // GET /api/items/[id]/trust
-// Returns trust_score, review_state, and reconstructed Enkrypt check breakdown.
+// Returns trust_score, review_state, and the check breakdown.
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -39,13 +39,13 @@ export async function GET(
       item_id: item.id,
       trust_score: ts,
       review_state: item.review_state,
-      // Real per-check Enkrypt breakdown when available (items processed after
+      // Real per-check breakdown when available (items processed after
       // the enkrypt_checks column was added). No fabricated data otherwise —
       // just the honest trust_score/review_state the pipeline actually stored.
       enkrypt_checks: stored ?? null,
       note: stored
         ? undefined
-        : "Per-check Enkrypt breakdown not available for this item — only the aggregate trust_score/review_state were stored.",
+        : "Per-check breakdown not available for this item — only the aggregate trust_score/review_state were stored.",
       source_quote: item.source_quote || null,
     });
   } catch (error: any) {

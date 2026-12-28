@@ -8,7 +8,7 @@
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { applyEvidence, checkEvidence, quoteWindow } from "../lib/evidence.ts";
-import { enkryptTrust } from "../lib/enkrypt.ts";
+import { enkryptTrust } from "./enkrypt.ts";
 import { readVerdicts, verifierPrompt, type Verdict } from "../lib/verifier.ts";
 
 type Claim = { text: string; owner: string | null; deadline: string | null; quote: string; label: string; fix: string | null };
@@ -28,6 +28,7 @@ type Model = { url: string; key: string; model: string; price: [number, number];
 const ADAPTION = { url: "https://api.prod.adaptionlabs.ai/api/v1/chat/completions", key: "ADAPTION_API_KEY", gap: 4000 };
 const MODELS: Record<string, Model> = {
   groq: { url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", model: "openai/gpt-oss-120b", price: [0, 0], gap: 20_000, extra: { reasoning_effort: "medium" } },
+  qwen: { url: "https://api.groq.com/openai/v1/chat/completions", key: "GROQ_API_KEY", model: "qwen/qwen3.8-27b", price: [0, 0], gap: 20_000, extra: { reasoning_format: "hidden" } },
   deepseek: { ...ADAPTION, model: "deepseek-v4.1-flash-1017", price: [0.3, 1.2] },
   glm: { ...ADAPTION, model: "glm-5.3-flash", price: [0.15, 0.5] },
 };
@@ -66,19 +67,21 @@ async function runEnkrypt() {
   const have = new Map(lines(file).map((r) => [r.key, r.base as number]));
   // About 13 calls per meeting: stay well inside the Enkrypt allowance the live app needs.
   const todo = meetings.slice(0, 20).flatMap((m) => m.claims.map((c) => ({ m, c, key: `${m.id}|${c.text}` }))).filter((x) => !have.has(x.key));
-  await Promise.all([0, 1, 2].map(async () => {
-    for (let x = todo.shift(); x; x = todo.shift()) {
-      const context = quoteWindow(x.m.transcript, x.c.quote, 0) ?? x.m.transcript;
-      try {
-        const { base } = await enkryptTrust(context, x.c.text, x.m.title);
-        have.set(x.key, base);
-        appendFileSync(new URL(file, DATA), JSON.stringify({ key: x.key, base }) + "\n");
-      } catch (e) {
-        console.log("enkrypt:", String(e).slice(0, 160));
-        todo.length = 0;
-      }
+  // One at a time: Enkrypt's per-minute limit is low.
+  let failures = 0;
+  for (const x of todo) {
+    const context = quoteWindow(x.m.transcript, x.c.quote, 0) ?? x.m.transcript;
+    try {
+      const { base } = await enkryptTrust(context, x.c.text, x.m.title);
+      have.set(x.key, base);
+      appendFileSync(new URL(file, DATA), JSON.stringify({ key: x.key, base }) + "\n");
+      await sleep(5000);
+    } catch (e) {
+      console.log("enkrypt:", String(e).slice(0, 160));
+      if (++failures === 5) break;
+      await sleep(60_000);
     }
-  }));
+  }
   const base = (m: Meeting, c: Claim) => have.get(`${m.id}|${c.text}`);
   answers.set("enkrypt", meetings.map((m) => m.claims.map((c) => (base(m, c) === undefined ? null : base(m, c)! >= 0.85))));
   answers.set("helm (rules + enkrypt)", meetings.map((m) => m.claims.map((c) => (base(m, c) === undefined ? null : applyEvidence(base(m, c)!, evidenceOf(m, c)).review_state === "auto"))));
@@ -160,5 +163,5 @@ if (process.env.SHOW) {
       console.log(`\n${meetings[c.i].id} should be ${c.label}, said ${got.verdict} (${got.why})\n  item: ${c.text}\n  quote: ${c.quote}${c.fix ? `\n  truth: ${c.fix}` : ""}`);
   }
 }
-writeFileSync(new URL(`results-${set}.json`, DATA), JSON.stringify({ set, at: new Date().toISOString().slice(0, 10), meetings: meetings.length, items: all.length, headline, report }, null, 1));
+if (!process.env.DRY) writeFileSync(new URL(`results-${set}.json`, DATA), JSON.stringify({ set, at: new Date().toISOString().slice(0, 10), meetings: meetings.length, items: all.length, shared_meetings: new Set(shared.map((c) => c.i)).size, headline, report }, null, 1));
 console.log(`\nspent ${spent.toFixed(4)} credits; ${(before + spent).toFixed(3)} so far in total`);

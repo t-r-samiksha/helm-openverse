@@ -20,12 +20,12 @@ export async function GET() {
         scorers: ["itemCount", "ownerAccuracy", "typeAccuracy", "sourceQuotePresence"],
       },
       data_flow:
-        "Upload/record → (Groq Whisper if audio) → Enkrypt injection gate → extraction agent (Zod-validated) → " +
-        "Enkrypt adherence/relevancy trust scoring → trust-tier routing (auto/review/quarantine) → Enkrypt PII redaction → " +
+        "Upload/record → (Groq Whisper if audio) → personal details hidden → attack check → extraction agent (Zod-validated) → " +
+        "Helm Verifier second opinion + evidence rules → trust-tier routing (auto/review/quarantine) → " +
         "Supabase (structured) + pgvector embeddings (quarantined excluded) → contradiction & dependency resolution via vector search.",
       security_layers: [
         "TLS 1.3 on all external calls",
-        "Enkrypt 4-checkpoint safety (injection, adherence, PII, policy)",
+        "Four checks: personal details, attacks on the AI, unsupported items, unsafe nudges",
         "Zod schema validation + XSS input sanitization",
         "In-memory rate limiting (Redis in production)",
         "Security headers (CSP, HSTS, X-Frame-Options, nosniff)",

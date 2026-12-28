@@ -1,8 +1,8 @@
 /**
  * Pipeline supervisor workflow — a real Mastra workflow that orchestrates the
  * specialist extraction pipeline as explicit steps:
- *   extract (agent) → schema-validate (Zod) → trust-score (Enkrypt adherence +
- *   relevancy) → PII check (Enkrypt) → eval-score (Mastra scorers).
+ *   extract (agent) → schema-validate (Zod) → trust-score (Helm
+ *   Verifier + rules) → PII check → eval-score (Mastra scorers).
  *
  * This is the "supervisor orchestrating specialists" pattern, registered and
  * load-bearing. It runs independently of the production /api/pipeline route
@@ -13,35 +13,9 @@ import { createWorkflow, createStep } from "@mastra/core/workflows";
 import { z } from "zod";
 import { extractionAgent } from "../agents/extraction-agent";
 import { ExtractionResultSchema } from "../schemas/item.schema";
+import { verify } from "@/lib/pipeline";
+import { redactPII } from "@/lib/privacy";
 import { scoreExtraction } from "../scorers/extraction-scorers";
-
-const ENKRYPT_KEY = process.env.ENKRYPT_API_KEY!;
-const ENKRYPT_BASE = "https://api.enkryptai.com";
-// Enkrypt entity catalogue names (2026.12) — see app/api/pipeline/route.ts.
-// full_name is excluded on purpose: items always name their owner.
-const PII_ENTITIES = [
-  "email_address",
-  "phone_number",
-  "payment_card_number",
-  "us_ssn",
-  "ipv4_address",
-  "iban",
-  "us_passport",
-  "street_address",
-];
-
-async function enkryptPost(path: string, body: unknown) {
-  const res = await fetch(ENKRYPT_BASE + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: ENKRYPT_KEY },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) {
-    const errBody = await res.text().catch(() => "");
-    throw new Error(`Enkrypt ${path} → ${res.status}: ${errBody}`);
-  }
-  return res.json();
-}
 
 const inputSchema = z.object({ transcript: z.string(), title: z.string().default("Untitled Meeting") });
 
@@ -99,65 +73,25 @@ const validateStep = createStep({
   },
 });
 
-// Step 3 — Enkrypt Checkpoint 2: adherence + relevancy → trust score per item.
+// Step 3 — Helm Verifier's second opinion → trust score per item.
 const trustStep = createStep({
   id: "trust-score",
-  description: "Enkrypt adherence + relevancy per item → trust score + review state",
+  description: "Helm Verifier and the evidence rules per item → trust score + review state",
   inputSchema: carrySchema,
   outputSchema: carrySchema,
-  execute: async ({ inputData }) => {
-    const relevancyQ = `What decisions and action items were discussed in "${inputData.title}"?`;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const trust: any[] = [];
-    for (const item of inputData.items) {
-      let trust_score = 0;
-      try {
-        const adherenceR = await enkryptPost("/guardrails/adherence", {
-          context: item.source_quote || "",
-          llm_answer: item.text || "",
-        });
-        const relevancyR = await enkryptPost("/guardrails/relevancy", {
-          question: relevancyQ,
-          llm_answer: item.text || "",
-        });
-        const adherence = parseFloat(adherenceR.summary?.adherence_score) || 0;
-        const relevancy = parseFloat(relevancyR.summary?.relevancy_score) || 0;
-        trust_score = (adherence + relevancy) / 2;
-      } catch (e) {
-        console.error("[supervisor] trust scoring failed for an item:", e);
-      }
-      const review_state = trust_score > 0.85 ? "auto" : trust_score >= 0.6 ? "pending_review" : "quarantined";
-      trust.push({ text: item.text, trust_score, review_state });
-    }
-    return { ...inputData, trust };
-  },
+  execute: async ({ inputData }) => ({
+    ...inputData,
+    trust: (await verify(inputData.items, inputData.transcript)).map(({ text, trust_score, review_state }) => ({ text, trust_score, review_state })),
+  }),
 });
 
-// Step 4 — Enkrypt Checkpoint 3: PII check across item text + source quotes.
+// Step 4 — does the transcript contain personal details?
 const piiStep = createStep({
   id: "pii-check",
-  description: "Enkrypt PII detector across extracted item text and source quotes",
+  description: "Look for personal details in the transcript",
   inputSchema: carrySchema,
   outputSchema: carrySchema,
-  execute: async ({ inputData }) => {
-    let flagged = false;
-    try {
-      const joined = inputData.items
-        .map((i) => `${i.text || ""} ${i.source_quote || ""}`)
-        .join("\n")
-        .slice(0, 8000);
-      if (joined.trim()) {
-        const r = await enkryptPost("/guardrails/detect", {
-          text: joined,
-          detectors: { pii: { enabled: true, entities: PII_ENTITIES } },
-        });
-        flagged = r.summary?.pii === 1;
-      }
-    } catch (e) {
-      console.error("[supervisor] PII check failed:", e);
-    }
-    return { ...inputData, pii_flagged: flagged };
-  },
+  execute: async ({ inputData }) => ({ ...inputData, pii_flagged: redactPII(inputData.transcript).count > 0 }),
 });
 
 // Step 5 — run the Mastra eval scorers on the extraction.
@@ -194,7 +128,7 @@ export const pipelineSupervisorWorkflow = createWorkflow({
   id: "pipeline-supervisor",
   description:
     "Supervisor workflow orchestrating the extraction pipeline as steps: extract → " +
-    "schema-validate → Enkrypt trust-score → Enkrypt PII check → Mastra eval scoring.",
+    "schema-validate → Helm Verifier trust-score → PII check → Mastra eval scoring.",
   inputSchema,
   outputSchema: scoreStep.outputSchema,
 })

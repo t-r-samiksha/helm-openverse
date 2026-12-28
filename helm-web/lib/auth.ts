@@ -46,6 +46,7 @@ const MEMBER_ROUTES: { path: RegExp; methods: string[] }[] = [
   { path: /^\/api\/decisions$/, methods: ["GET"] },
   { path: /^\/api\/contradictions$/, methods: ["GET"] },
   { path: /^\/api\/search$/, methods: ["POST"] },
+  { path: /^\/api\/challenge$/, methods: ["POST"] },
   { path: /^\/api\/projects$/, methods: ["GET"] },
   { path: /^\/api\/projects\/[^/]+$/, methods: ["GET"] },
   { path: /^\/api\/projects\/[^/]+\/(brief|documents)$/, methods: ["GET", "POST"] },

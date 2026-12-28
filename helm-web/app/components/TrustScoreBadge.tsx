@@ -1,5 +1,5 @@
 // The Trust Meter — Helm's signature. Trust is the product's core (every item
-// is Enkrypt-validated), so it reads as an instrument, not a badge: a small
+// is checked), so it reads as an instrument, not a badge: a small
 // 3-bar signal gauge. Tiers: >0.85 = 3 bars (high), 0.60–0.85 = 2 bars (med),
 // <0.60 = 1 bar (low). Hover shows the exact score.
 

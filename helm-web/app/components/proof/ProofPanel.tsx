@@ -1,5 +1,5 @@
 import { Check as CheckIcon, AlertTriangle, X, Minus, type LucideIcon } from "lucide-react";
-import type { EnkryptChecks } from "../types";
+import type { ItemChecks } from "../types";
 
 type Status = "pass" | "warn" | "fail" | "none";
 type Row = { key: string; label: string; status: Status; detail: string; by: string };
@@ -20,7 +20,7 @@ const SECOND_OPINION: Record<string, string> = {
   invented: "The second AI found nothing in the meeting to support this.",
 };
 
-function rowsFrom(checks: EnkryptChecks): Row[] {
+function rowsFrom(checks: ItemChecks): Row[] {
   const rows: Row[] = (checks.evidence ?? []).map((c) => ({
     key: c.id,
     label: c.label,
@@ -38,19 +38,19 @@ function rowsFrom(checks: EnkryptChecks): Row[] {
   }
   if (checks.unavailable) {
     rows.push({
-      key: "ai", label: "Meaning", status: "none", by: "Enkrypt AI",
-      detail: "The AI check was unavailable, so a person decides.",
+      key: "ai", label: "Meaning", status: "none", by: "Helm Verifier",
+      detail: "The second AI could not check this one, so a person decides.",
     });
   } else if (typeof checks.adherence_score === "number") {
     const ok = checks.adherence_score === 1;
     rows.push({
-      key: "adherence", label: "Meaning", status: ok ? "pass" : "fail", by: "Enkrypt AI",
+      key: "adherence", label: "Meaning", status: ok ? "pass" : "fail", by: "Earlier AI check",
       detail: ok ? "The item says what the speaker meant." : "The item says something the transcript does not support.",
     });
     if (typeof checks.relevancy_score === "number") {
       const on = checks.relevancy_score === 1;
       rows.push({
-        key: "relevancy", label: "Relevance", status: on ? "pass" : "warn", by: "Enkrypt AI",
+        key: "relevancy", label: "Relevance", status: on ? "pass" : "warn", by: "Earlier AI check",
         detail: on ? "It is a real outcome of this meeting." : "It may be side talk rather than an outcome.",
       });
     }
@@ -89,7 +89,7 @@ export default function ProofPanel({
   speakerMoment?: string | null;
   meetingTitle?: string | null;
   deadline?: string | null;
-  checks: EnkryptChecks | null | undefined;
+  checks: ItemChecks | null | undefined;
   children?: React.ReactNode;
 }) {
   const rows = checks ? rowsFrom(checks) : [];

@@ -9,7 +9,7 @@
 
 [![Mastra](https://img.shields.io/badge/Mastra-Agents%20%C2%B7%20Workflows%20%C2%B7%20Evals-000000?style=for-the-badge)](https://mastra.ai)
 [![pgvector](https://img.shields.io/badge/Supabase%20pgvector-Vector%20Memory-3ECF8E?style=for-the-badge)](https://supabase.com/docs/guides/database/extensions/pgvector)
-[![Enkrypt AI](https://img.shields.io/badge/Enkrypt%20AI-4%20Safety%20Checkpoints-6E56CF?style=for-the-badge)](https://enkryptai.com)
+[![Adaption Labs](https://img.shields.io/badge/Adaption%20Labs-Helm%20Verifier-6E56CF?style=for-the-badge)](https://adaptionlabs.ai)
 
 ![Next.js](https://img.shields.io/badge/Next.js%2016-black?style=flat-square&logo=next.js)
 ![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white)
@@ -40,10 +40,10 @@ Helm is an **AI Chief of Staff** that turns meetings into tracked, trustworthy, 
 
 ```
 Record  ->  Transcribe  ->  Extract  ->  Validate  ->  Remember  ->  Monitor  ->  Follow-up  ->  Strategic Intelligence
-(Jitsi)    (Groq Whisper)  (Mastra)    (Enkrypt x4)   (pgvector)   (workflow)  (HITL approval)   (5 insight engines)
+(Jitsi)    (Groq Whisper)  (Mastra)    (Verifier+rules)(pgvector)   (workflow)  (HITL approval)   (5 insight engines)
 ```
 
-Helm doesn't just take notes — **it chases outcomes.** Every extracted item carries a *visible trust score* earned from a 4-checkpoint Enkrypt safety pipeline. Overdue commitments are flipped to at-risk by a rule-based state machine. Follow-up nudges are drafted by an agent, policy-screened, and **suspended for human approval** before a single email goes out. And because every decision is embedded in vector memory (Supabase pgvector), Helm catches contradictions across meetings and answers *"why did we switch databases?"* with citations.
+Helm doesn't just take notes — **it chases outcomes.** Every extracted item carries a *visible trust score* earned from a second AI, Helm Verifier, and fixed evidence rules. Overdue commitments are flipped to at-risk by a rule-based state machine. Follow-up nudges are drafted by an agent, policy-screened, and **suspended for human approval** before a single email goes out. And because every decision is embedded in vector memory (Supabase pgvector), Helm catches contradictions across meetings and answers *"why did we switch databases?"* with citations.
 
 ---
 
@@ -57,7 +57,7 @@ Open any task and Helm answers **"Why trust this?"** with the exact quote and th
 | Owner | Was this person speaking, or named, right there? | Helm rule |
 | Deadline | Was this deadline really said? | Helm rule |
 | Amount | Does the money match, including "50k", "2 lakh" and "pachaas hazaar"? | Helm rule |
-| Meaning, relevance | Does the item say what the speaker meant? | Enkrypt AI |
+| Second opinion | Was this really agreed, by this person, with this deadline and amount? | Helm Verifier |
 
 Rules can only lower trust, never raise it. Doubtful items go to a person, and an amount nobody said is kept out of search.
 
@@ -80,11 +80,11 @@ flowchart TB
         W[Groq Whisper - whisper-large-v3]
     end
 
-    subgraph ENK[Enkrypt Safety - 4 Checkpoints]
-        C1[CP1 - Injection - HARD GATE]
-        C2[CP2 - Adherence + Relevancy -> trust score]
-        C3[CP3 - PII detect + regex redact]
-        C4[CP4 - Policy + Toxicity - HARD GATE]
+    subgraph ENK[Four checks]
+        C1[Hide personal details, stop attacks - HARD GATE]
+        C2[Helm Verifier - second AI reads the whole meeting]
+        C3[Evidence rules - quote, owner, deadline, amount]
+        C4[Nudge check - HARD GATE]
     end
 
     subgraph MAS[Mastra Agents & Workflows]
@@ -124,7 +124,7 @@ flowchart TB
 
 **Trust routing:** `> 0.85 -> auto` (dashboard) · `0.60–0.85 -> review` · `< 0.60 -> quarantine` (never embedded, so never searchable).
 
-**How the upload pipeline runs (`POST /api/pipeline`):** injection gate → extraction → Enkrypt trust scoring → PII redaction → save to Supabase → embed items + transcript chunks → dependency linking → contradiction / supersede detection. The steps run as **fixed sequential code**: an LLM-orchestrated supervisor that picked the next tool itself proved unreliable on open-weight models (it once reported success while writing nothing), so only extraction uses the LLM. Every vector step is best-effort: a failure returns a warning, never a lost upload.
+**How the upload pipeline runs (`POST /api/pipeline`):** hide personal details → attack check → extraction → Helm Verifier + evidence rules → save to Supabase → embed items + transcript chunks → dependency linking → contradiction / supersede detection. The steps run as **fixed sequential code**: an LLM-orchestrated supervisor that picked the next tool itself proved unreliable on open-weight models (it once reported success while writing nothing), so only extraction uses the LLM. Every vector step is best-effort: a failure returns a warning, never a lost upload.
 
 ---
 
@@ -134,9 +134,13 @@ flowchart TB
 |---|---|
 | **Live meeting rooms** | Jitsi rooms (`/rooms/[id]`) where the host's browser auto-records the mic hands-free; one tap adds the meeting tab's audio to the *same* recording. Jitsi's live speaker timeline labels each transcript line by who spoke most of it (lag-corrected), and silence segments Whisper invents text for are dropped |
 | **AI extraction** | One shared extraction prompt (uploads, recordings, evals) → decisions, action items, deadlines, dependencies, and assignees as structured Zod-validated JSON — resolving first-person pronouns to speaker names, attaching dependencies to the item that is *waiting*, and flagging reversals with a `supersedes_hint` |
-| **Trust score on every item** | Enkrypt adherence (grounded in the source transcript line?) + relevancy → a visible 0–1 trust score; fabricated claims score 0 and are quarantined |
-| **4 Enkrypt safety checkpoints** | Injection · adherence/hallucination · PII · outbound policy — two are hard gates |
-| **Cross-meeting memory + contradictions** | Vector similarity (> 0.85) + explicit supersede matching (> 0.65) flag when a new decision conflicts with or replaces an older one |
+| **Trust score on every item** | A second AI plus evidence rules → a visible 0–1 trust score; items nobody agreed to are quarantined |
+| **One-click corrections** | When the second AI finds a wrong owner, deadline or amount, the lead sees the fix and applies it with one tap |
+| **Try to fool Helm** | Change a true item in a sample meeting and watch Helm catch it live (`/challenge`) |
+| **Scorecard** | How many planted mistakes each checker catches, with the limits of the test stated (`/scorecard`) |
+| **Next meeting opener** | What was promised last time, what is late, stuck or done, ready to paste into WhatsApp (`/meetings/next`) |
+| **Nudges in the team's language** | Follow-ups drafted in English, Hinglish or Tanglish, matching how the person talks |
+| **Cross-meeting memory + contradictions** | Vector search shortlists earlier decisions, then an AI reads each pair and explains any real conflict |
 | **Lifecycle state machine** | `Open → In Progress → At Risk → Blocked → Done` driven by deadline / silence / dependency rules |
 | **HITL follow-up approval queue** | The follow-up workflow `suspend()`s with a drafted nudge; a manager approves/rejects to `resume()` it — nothing sends without a human tap |
 | **Tiered escalation** | Tier 1 friendly nudge → assignee · Tier 2 firmer + CC the owner's manager · Tier 3 urgent flag |
@@ -157,7 +161,9 @@ flowchart TB
 
 **Registration (`Helm/src/mastra/index.ts`):** `new Mastra({ workflows, agents, tools, scorers, storage, observability, logger })` with a `MastraCompositeStore` (LibSQL default + DuckDB observability domain), `Observability` (`MastraStorageExporter` + `MastraPlatformExporter` + `SensitiveDataFilter`), and a `PinoLogger`.
 
-#### Agents (5, standalone backend)
+#### Agents (5, earlier standalone backend in `Helm/`)
+
+The web app does not call this backend. It keeps its original design, including Qdrant and Enkrypt AI.
 
 | Agent | Model | Role |
 |---|---|---|
@@ -167,24 +173,24 @@ flowchart TB
 | **`askAgent`** | `gemini-2.5-flash` | RAG knowledge assistant — calls `qdrantSearch` across `meeting_items` + `transcript_chunks` + `documents`, answers **only** from results, cites `[Meeting Title]`, and **skips quarantined items**. |
 | **`briefAgent`** | `gemini-2.5-flash` | Synthesizes a structured project brief (Goal / Progress / Completed / Pending / Responsibilities / Key Decisions) from the top-20 Qdrant results, with inline citations. |
 
-> **Model note:** backend agents run on **Gemini 2.5 Flash** (`google/gemini-2.5-flash`). The *deployed web app* generates text with **Groq `openai/gpt-oss-120b`** (set by `GROQ_MODEL`), using the same `GROQ_API_KEY` as Whisper transcription. It moved first from Gemini (free-tier quota walls) to Featherless `Qwen3-32B`, then to Groq when that subscription lapsed; `gpt-oss-120b` was chosen because it copies source quotes verbatim, which Enkrypt adherence scoring depends on. Each swap was one line in `lib/model.ts` thanks to Mastra's provider-agnostic `Agent.model`. Gemini is retained for **embeddings + audio diarization**.
+> **Model note:** backend agents run on **Gemini 2.5 Flash** (`google/gemini-2.5-flash`). The *deployed web app* generates text with **Groq `openai/gpt-oss-120b`** (set by `GROQ_MODEL`), using the same `GROQ_API_KEY` as Whisper transcription. It moved first from Gemini (free-tier quota walls) to Featherless `Qwen3-32B`, then to Groq when that subscription lapsed; `gpt-oss-120b` was chosen because it copies source quotes verbatim, which the evidence rules depend on. Each swap was one line in `lib/model.ts` thanks to Mastra's provider-agnostic `Agent.model`. Gemini is retained for **embeddings + audio diarization**.
 
 #### Workflows (real `createWorkflow` / `createStep` graphs)
 
 | Workflow | Steps | HITL |
 |---|---|---|
-| **`followupHitlWorkflow`** | `draft-nudge` → `policy-check` (Enkrypt CP4) → **`human-approval` (`suspend()` → `resume()`)** | Yes |
+| **`followupHitlWorkflow`** | `draft-nudge` → `policy-check` (`lib/safety.ts`) → **`human-approval` (`suspend()` → `resume()`)** | Yes |
 | **`riskMonitorWorkflow`** | `fetch-items` → `evaluate-and-apply` (dependency / deadline / silence rules → status transitions) | No |
 | **`reminderWorkflow`** | `find-due-items` → `create-reminders` (24h dedup, email owners, Slack) | No |
 | **`weeklyReportWorkflow`** | `aggregate-week` (ROI scores) → `notify-slack` | No |
 | **`strategicInsightWorkflow`** | `seed` → 5 engine steps → `sort-signals` | No |
 | **`pipelineSupervisorWorkflow`** *(helm-web)* | `extract → validate-schema → trust-score → pii-check → eval-score` | No |
 
-**HITL, in detail:** `followupHitlWorkflow` drafts a nudge, runs the Enkrypt policy gate, then `suspend({ draft, owner, policy_passed })` and stops. `POST /api/followup/draft` persists the draft and keeps the live `Run` in memory keyed by `escalation_id`; when a manager approves at `/followups`, `POST /api/followup/resolve` calls `run.resume({ step: "human-approval", resumeData: { approved } })` on that exact run when it is still in memory (same server instance). On serverless hosting the draft and approve requests usually land on different instances, so the decision is recorded in `escalation_logs` and the email is sent from there — **either way, nothing is sent without a human tap.**
+**HITL, in detail:** `followupHitlWorkflow` drafts a nudge, runs the nudge check, then `suspend({ draft, owner, policy_passed })` and stops. `POST /api/followup/draft` persists the draft and keeps the live `Run` in memory keyed by `escalation_id`; when a manager approves at `/followups`, `POST /api/followup/resolve` calls `run.resume({ step: "human-approval", resumeData: { approved } })` on that exact run when it is still in memory (same server instance). On serverless hosting the draft and approve requests usually land on different instances, so the decision is recorded in `escalation_logs` and the email is sent from there — **either way, nothing is sent without a human tap.**
 
 #### Tools (5 registered `createTool`, standalone backend)
 
-These belong to the Railway backend and still target Qdrant; the web app does its vector work through `helm-web/lib/vector-store.ts` (see below).
+These belong to the standalone backend and still target Qdrant; the web app does its vector work through `helm-web/lib/vector-store.ts` (see below).
 
 | Tool | Purpose |
 |---|---|
@@ -237,35 +243,25 @@ Vector memory is the substrate for search, cited Q&A, dependency linking, contra
 
 ---
 
-### Enkrypt AI Integration
+### Helm Verifier and the safety checks
 
-Enkrypt is Helm's **safety spine** — four checkpoints wrapping the pipeline end to end, two of them hard gates. Base `https://api.enkryptai.com`; the helper surfaces the full error body (not just status) so detector-config errors are debuggable.
+The AI that writes the notes never gets the last word. Four checks run around it:
 
-| # | Checkpoint | Detector / endpoint | On flag |
+| # | Check | How | If it fails |
 |---|---|---|---|
-| **1** | **Prompt injection** | `injection_attack` → `/guardrails/detect`, on the **raw transcript before any LLM** | **HARD GATE** — HTTP 400, pipeline halts |
-| **2** | **Adherence + Hallucination** | `/guardrails/adherence` + `/guardrails/relevancy`, per item | → trust score → 3-tier routing |
-| **3** | **PII** | `pii` (+ explicit `entities` from Enkrypt's catalogue: `email_address`, `phone_number`, `payment_card_number`, …) → `/guardrails/detect` | Detect + regex-redact **before** storage |
-| **4** | **Policy / Relevancy** | `policy_violation` (+ `policy_text`) + `toxicity` on follow-up drafts | **HARD GATE** — HTTP 422, draft blocked |
+| **1** | **Personal details** | Patterns on our own server: phone, email, PAN, Aadhaar, card, UPI, bank account, IFSC | Hidden before any AI or table sees the text |
+| **2** | **Attack on the AI** | A model reads the transcript against a written policy | **Hard stop**, nothing is processed |
+| **3** | **Is it true?** | Helm Verifier reads the whole meeting and judges every item, then evidence rules check the quote, owner, deadline and amount | Wrong detail → the lead, with a suggested fix. Never agreed or made up → quarantined |
+| **4** | **Is the nudge fit to send?** | Same policy model, looking for insults, threats and private details | **Hard stop**, the draft is blocked |
 
-**Trust score computation & 3-tier routing** (`scoreTrustItems`):
+- **A different model checks the work.** `gpt-oss-120b` writes the notes; DeepSeek on Adaption Labs checks them, with Qwen on Groq as a free backup.
+- **Trust only goes down.** Rules and verifier can lower a score, never raise it.
+- **No answer is never a pass.** If a check can't run, the item goes to a person.
+- **One verifier call per meeting**, about 0.002 Adaption credits.
 
-```ts
-const trust_score = !adherent ? 0.0        // hallucination -> quarantine
-  : relevant ? 0.9                          // grounded + on-topic -> auto (dashboard)
-  : hasFinancialClaim ? 0.4                 // adherent, off-topic, $ figure -> quarantine
-  : 0.7;                                     // adherent, off-topic -> review
-const review_state = trust_score >= 0.85 ? "auto"
-  : trust_score >= 0.60 ? "pending_review" : "quarantined";
-```
+**Why not Enkrypt AI?** Helm used it first. Our plan allowed 10 calls a minute while a 15-item meeting needed about 45, and it judged one quoted line at a time, so it could miss ideas the team later rejected. The scorecard keeps the comparison.
 
-The signature demo case: a fabricated **"$50k budget approved"** with no grounding scores `adherence 0 → 0.0 → quarantined`, lands in the review queue (red band), and is **absent from search**. Real per-check scores are stored in each item's `enkrypt_checks` JSON and surfaced as colored trust badges throughout the UI.
-
-**Fallback mechanisms (documented, not hidden):**
-- Enkrypt's **PII detector 400s** without an explicit `entities` list (`"Missing pii.entities"`), and rejects names outside its current catalogue (the older `PERSON` / `CREDIT_CARD` style now 400s). We send catalogue names; person names are deliberately excluded, because every item names its owner. If the call still fails, a **deterministic regex redactor** (PAN, card, Aadhaar, email, phone) is the fail-safe — it fails *safe*, not open, and runs before any data is stored or embedded.
-- Adherence is checked against the **full transcript line** (`[MM:SS] Name: …`), not just the bare quote: "I will finish the login API" doesn't name anyone, so "Rahul will finish the login API" would otherwise be wrongly quarantined.
-- Enkrypt calls retry on its per-minute rate limit (429) instead of failing the upload.
-- The policy check (**CP4**) **fails closed** — if Enkrypt is unreachable, `policy_passed = false`, so a human still reviews. The toxicity response is an array (`[] = clean`), handled correctly.
+Code: [`lib/verifier.ts`](helm-web/lib/verifier.ts), [`lib/safety.ts`](helm-web/lib/safety.ts), [`lib/privacy.ts`](helm-web/lib/privacy.ts), [`lib/evidence.ts`](helm-web/lib/evidence.ts). Tests: [`tests/verifier.eval.ts`](helm-web/tests/verifier.eval.ts), [`tests/safety.eval.ts`](helm-web/tests/safety.eval.ts).
 
 ---
 
@@ -278,7 +274,7 @@ The signature demo case: a fabricated **"$50k budget approved"** with no groundi
 | **AI** | **Groq `openai/gpt-oss-120b`** (web app generation) · Google **Gemini 2.5 Flash** (backend agents) · **Gemini `gemini-embedding-001`** 3072-d embeddings · **Groq `whisper-large-v3`** transcription |
 | **Database** | Supabase — Postgres + Realtime + Auth |
 | **Vector DB** | Supabase **pgvector** (3 tables, `halfvec(3072)`, HNSW cosine) — formerly Qdrant Cloud |
-| **Safety** | Enkrypt AI Guardrails (4 checkpoints) |
+| **Checking** | Helm Verifier on Adaption Labs (Groq backup) · evidence rules · pattern-based privacy |
 | **Email / Notify** | Resend · Slack webhooks |
 | **Deployment** | Vercel (web) + Railway (Mastra backend) |
 
@@ -335,7 +331,7 @@ Helm/
 |---|---|
 | **Dashboard** | *(screenshot)* Trust-scored action items sorted blocked → at-risk → open, strategic signals, approval-queue widget |
 | **Review Queue** | *(screenshot)* The quarantined `$50k` hallucination with its source-quote diff |
-| **Approval Queue** | *(screenshot)* A tiered follow-up draft with the Enkrypt "policy passed" badge and **Approve & send** |
+| **Approval Queue** | *(screenshot)* A tiered follow-up draft with the "policy passed" badge and **Approve & send** |
 | **Ask** | *(screenshot)* *"Why did we switch databases?"* → cited answer noting the superseded MongoDB decision |
 | **Live Room** | *(screenshot)* Jitsi room recording, ends → auto-transcribes → items appear |
 | **Team / Reports** | *(screenshot)* Manager team-status table + weekly report with meeting-ROI badges |
@@ -376,7 +372,7 @@ NEXT_PUBLIC_SITE_URL=              # canonical origin for auth email links (prod
 GOOGLE_GENERATIVE_AI_API_KEY=      # Gemini embeddings + audio diarization
 GROQ_API_KEY=                      # Whisper transcription + text generation
 GROQ_MODEL=                        # optional, default openai/gpt-oss-120b
-ENKRYPT_API_KEY=                   # 4 safety checkpoints
+ADAPTION_API_KEY=                  # Helm Verifier (optional -> free Groq backup)
 RESEND_API_KEY=                    # email delivery (optional -> console fallback)
 RESEND_FROM=                       # verified sender (optional)
 SLACK_WEBHOOK_URL=                 # reminder / report digests (optional)
@@ -402,6 +398,6 @@ Vector memory needs no variables of its own: it uses the Supabase URL and servic
 <div align="center">
 
 **Helm — turning meetings into tracked, trustworthy, executed work.**
-Built on Mastra · Supabase pgvector · Enkrypt AI
+Built on Mastra · Supabase pgvector · Adaption Labs
 
 </div>

@@ -1,6 +1,6 @@
 /**
  * Retry for transient provider errors: rate limits (429) and overload/5xx
- * from Groq, Gemini or Enkrypt. Daily-quota exhaustion is not retried, since
+ * from Groq, Gemini or Adaption. Daily-quota exhaustion is not retried, since
  * it won't recover in seconds.
  */
 

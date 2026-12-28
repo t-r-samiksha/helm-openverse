@@ -111,7 +111,7 @@ export function applySpeakerTimeline(
 // This asks Gemini to listen to the same audio and assign a speaker label per
 // segment, using a real name if one is said aloud (e.g. "Hello, Joanne") and
 // falling back to "Speaker N" otherwise. The original Whisper text is never
-// altered — only a label is prefixed — so source_quote / PII / Enkrypt
+// altered — only a label is prefixed — so source_quote / PII /
 // adherence matching downstream still lines up exactly with the transcript.
 // Throws on failure (quota, network, malformed response) instead of quietly
 // degrading — callers choose their own fallback (a Jitsi speaker timeline if

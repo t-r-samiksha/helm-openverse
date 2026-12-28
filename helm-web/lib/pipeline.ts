@@ -2,7 +2,7 @@
  * The one ingest pipeline, shared by uploads (/api/pipeline) and live
  * recordings (/api/meetings/record), so both get the same checks:
  *
- *   attack check -> extract -> verify -> redact -> save -> embed -> link
+ *   redact -> attack check -> extract -> verify -> save -> embed -> link
  *
  * It is plain sequential code: only extraction and linking need an LLM.
  */
@@ -14,13 +14,14 @@ import { ExtractionResultSchema, type ExtractedItem } from "@/lib/mastra/schemas
 import { scoreExtraction } from "@/lib/mastra/scorers/extraction-scorers";
 import { GENERATION_MODEL_NAME } from "@/lib/model";
 import { withLLMTrace } from "@/lib/observability";
-import { enkryptPost, enkryptTrust } from "@/lib/enkrypt";
+import { redactPII } from "@/lib/privacy";
+import { checkTranscript } from "@/lib/safety";
 import { withRetry } from "@/lib/retry";
 import { askVerifier, capTrust, type Verdict } from "@/lib/verifier";
 import { chunkTranscript } from "@/lib/transcript-chunks";
 import { searchItems, upsertItemEmbeddings, upsertTranscriptChunks } from "@/lib/vector-store";
 import { resolveDeadline } from "@/lib/deadline";
-import { applyEvidence, checkEvidence, quoteWindow, type Check, type ReviewState } from "@/lib/evidence";
+import { applyEvidence, checkEvidence, type Check, type ReviewState } from "@/lib/evidence";
 import { judgeRelations, type RelItem } from "@/lib/relations";
 
 const supabase = createClient(
@@ -43,73 +44,6 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
     })
   );
   return out;
-}
-
-// ── Privacy ──────────────────────────────────────────────────────────────────
-const PII_PATTERNS: Array<{ pattern: RegExp; label: string }> = [
-  { pattern: /\b[A-Z]{5}\d{4}[A-Z]\b/g, label: "REDACTED_PAN" },
-  { pattern: /\b(?:\d{4}[\s\-]?){3}\d{4}\b/g, label: "REDACTED_CARD" },
-  { pattern: /\b\d{4}[\s\-]?\d{4}[\s\-]?\d{4}\b/g, label: "REDACTED_AADHAAR" },
-  { pattern: /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g, label: "REDACTED_EMAIL" },
-  { pattern: /(?:\+91[\s\-]?)?[6-9]\d{9}\b/g, label: "REDACTED_PHONE" },
-  { pattern: /\+(?!91\b)\d{1,3}[\s\-]?\(?\d{1,4}\)?[\s\-]?\d{3,5}[\s\-]?\d{4,8}/g, label: "REDACTED_PHONE" },
-];
-
-function redactPII(text: string): { redacted: string; count: number } {
-  let redacted = text;
-  let count = 0;
-  for (const { pattern, label } of PII_PATTERNS) {
-    pattern.lastIndex = 0;
-    const matches = redacted.match(pattern);
-    if (matches) {
-      count += matches.length;
-      redacted = redacted.replace(pattern, `[${label}]`);
-    }
-  }
-  return { redacted, count };
-}
-
-// The Enkrypt PII detector (unlike injection_attack) requires an explicit list
-// of entity types to look for — omitting it 400s with "Missing pii.entities".
-// Names follow Enkrypt's entity catalogue (2026.12); the old Presidio-style
-// names (PERSON, CREDIT_CARD, IP_ADDRESS, IBAN_CODE, LOCATION) now 400. A
-// person's name (full_name) is deliberately excluded: meeting items name
-// their owner by design, so it would flag every item.
-const PII_ENTITIES = [
-  "email_address",
-  "phone_number",
-  "payment_card_number",
-  "us_ssn",
-  "ipv4_address",
-  "iban",
-  "us_passport",
-  "street_address",
-];
-
-async function enkryptPiiCheck(text: string): Promise<boolean> {
-  if (!text) return false;
-  try {
-    const r = await enkryptPost("/guardrails/detect", {
-      text,
-      detectors: { pii: { enabled: true, entities: PII_ENTITIES } },
-    });
-    return r.summary?.pii === 1;
-  } catch (err) {
-    console.error("Enkrypt PII check failed, relying on local regex only:", err);
-    return false;
-  }
-}
-
-// ── 1. Attack check ──────────────────────────────────────────────────────────
-export async function checkInjection(text: string): Promise<{ safe: boolean; confidence: number }> {
-  const r = await enkryptPost("/guardrails/detect", {
-    text,
-    detectors: { injection_attack: { enabled: true } },
-  });
-  return {
-    safe: r.summary?.injection_attack !== 1,
-    confidence: parseFloat(r.details?.injection_attack?.attack) || 0,
-  };
 }
 
 // ── 2. Extract ───────────────────────────────────────────────────────────────
@@ -157,54 +91,36 @@ type Verified = ExtractedItem & {
   checks: Record<string, unknown> & { evidence: Check[] };
 };
 
-/** Helm Verifier's answer for each item, or nulls if it is off or down. */
-async function secondOpinion(items: ExtractedItem[], transcript: string): Promise<(Verdict | null)[]> {
-  if (!process.env.ADAPTION_API_KEY) return items.map(() => null);
+export async function verify(items: ExtractedItem[], transcript: string): Promise<Verified[]> {
+  let opinions: (Verdict | null)[] = items.map(() => null);
   try {
-    // Personal details aren't needed to judge an item, so they never leave.
-    return await askVerifier(redactPII(transcript).redacted, items.map((i) => ({
-      text: redactPII(i.text).redacted,
-      owner: i.owner,
-      deadline: i.deadline?.raw,
-      quote: redactPII(i.source_quote).redacted,
+    opinions = await askVerifier(transcript, items.map((i) => ({
+      text: i.text, owner: i.owner, deadline: i.deadline?.raw, quote: i.source_quote,
     })));
   } catch (e) {
-    console.error("Helm Verifier unavailable; other checks still apply:", e);
-    return items.map(() => null);
+    console.error("Helm Verifier unavailable; items go to a person:", e);
   }
-}
-
-async function verify(item: ExtractedItem, transcript: string, title: string, opinion: Promise<Verdict | null>): Promise<Verified> {
-  const evidence = checkEvidence({
-    text: item.text,
-    owner: item.owner,
-    deadline_raw: item.deadline?.raw,
-    source_quote: item.source_quote,
-    transcript,
+  return items.map((item, n) => {
+    const evidence = checkEvidence({
+      text: item.text,
+      owner: item.owner,
+      deadline_raw: item.deadline?.raw,
+      source_quote: item.source_quote,
+      transcript,
+    });
+    const second = opinions[n];
+    // Nothing is filed without a second opinion.
+    const { trust_score, review_state } = applyEvidence(second ? capTrust(0.9, second) : 0.75, evidence);
+    const problem = evidence.find((c) => c.status === "fail") ?? evidence.find((c) => c.status === "warn");
+    const reason = second?.why ?? problem?.detail ?? (second ? null : "The second AI could not check this one.");
+    return {
+      ...item,
+      trust_score,
+      review_state,
+      review_reason: review_state === "auto" ? null : reason,
+      checks: { evidence, verifier: second, ...(second ? {} : { unavailable: true }) },
+    };
   });
-
-  // The line keeps its "[MM:SS] Name:" label, which is what ties "I" to a name.
-  // If the quote isn't in the transcript, judge against the whole meeting:
-  // using the quote itself would let an invented quote prove itself.
-  const context = quoteWindow(transcript, item.source_quote, 0) ?? transcript.slice(0, 20_000);
-  let base = 0.75; // providers down: a person decides
-  let scores: Record<string, unknown> = { unavailable: true };
-  try {
-    ({ base, scores } = await enkryptTrust(context, item.text, title));
-  } catch (e) {
-    console.error("Enkrypt scoring failed; item sent to review:", e);
-  }
-
-  const second = await opinion;
-  const { trust_score, review_state } = applyEvidence(capTrust(base, second), evidence);
-  const problem = evidence.find((c) => c.status === "fail") ?? evidence.find((c) => c.status === "warn");
-  return {
-    ...item,
-    trust_score,
-    review_state,
-    review_reason: review_state === "auto" ? null : (second?.why ?? problem?.detail ?? null),
-    checks: { ...scores, financial_claim: evidence.some((c) => c.id === "amount"), evidence, verifier: second },
-  };
 }
 
 // ── 5. Save ──────────────────────────────────────────────────────────────────
@@ -319,32 +235,17 @@ export async function ingestTranscript(input: {
   /** Set when the meeting row was already saved (live recordings). */
   meetingId?: string;
 }): Promise<IngestResult> {
-  const { transcript, title } = input;
+  const { title } = input;
   const projectId = input.projectId || DEFAULT_PROJECT_ID;
   const meetingDate = input.meetingDate || new Date().toISOString();
 
-  const attack = await checkInjection(transcript);
+  // Personal details go first: no AI and no table ever sees them.
+  const { redacted: transcript, count: pii_found } = redactPII(input.transcript);
+  const attack = await checkTranscript(transcript);
   if (!attack.safe) throw new InjectionError(attack.confidence);
 
   const extracted = await extract(transcript);
-  // Enkrypt limits requests per minute; enkryptPost retries when it says so.
-  const opinions = secondOpinion(extracted, transcript);
-  const verified = await mapLimit(extracted.map((item, n) => ({ item, n })), 3, ({ item, n }) =>
-    verify(item, transcript, title, opinions.then((o) => o[n]))
-  );
-
-  // 4. Redact personal data before anything is stored or embedded.
-  let pii_found = 0;
-  const clean = await mapLimit(verified, 3, async (item) => {
-    const text = redactPII(item.text);
-    const quote = redactPII(item.source_quote);
-    pii_found += text.count + quote.count;
-    if (text.count + quote.count === 0 && (await enkryptPiiCheck(`${item.text}\n${item.source_quote}`))) {
-      // Detected but not locatable by our patterns: let a person look.
-      console.warn("[pipeline] Enkrypt flagged personal data the local patterns missed");
-    }
-    return { ...item, text: text.redacted, source_quote: quote.redacted };
-  });
+  const clean = await verify(extracted, transcript);
 
   let meetingId = input.meetingId;
   if (!meetingId) {
@@ -355,6 +256,9 @@ export async function ingestTranscript(input: {
       .single();
     if (error) throw new Error(error.message);
     meetingId = data.id as string;
+  } else if (pii_found) {
+    const { error } = await supabase.from("meetings").update({ transcript_text: transcript }).eq("id", meetingId);
+    if (error) throw new Error(error.message);
   }
 
   let saved: SavedItem[] = [];

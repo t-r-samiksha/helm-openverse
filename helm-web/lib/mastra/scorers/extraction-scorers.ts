@@ -167,7 +167,7 @@ export const typeAccuracyScorer = createScorer({
 export const sourceQuotePresenceScorer = createScorer({
   id: "extraction-source-quote-presence",
   name: "Extraction Source Quote Presence",
-  description: "Fraction of extracted items carrying a non-empty source_quote (backs Enkrypt adherence).",
+  description: "Fraction of extracted items carrying a non-empty source_quote (backs the evidence checks).",
   type: "agent",
 })
   .preprocess(({ run }) => {
@@ -185,7 +185,7 @@ export const sourceQuotePresenceScorer = createScorer({
     const { withQuote, total } = results.preprocessStepResult;
     const missing = total - withQuote;
     return `${withQuote}/${total} items have a source_quote.${
-      missing > 0 ? ` ${missing} missing it — those fail Enkrypt adherence.` : ""
+      missing > 0 ? ` ${missing} missing it — those fail the evidence checks.` : ""
     } Score=${score.toFixed(2)}.`;
   });
 
