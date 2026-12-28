@@ -24,7 +24,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://helm-gray.vercel.app/api/risk-scan",
+        "url": "https://YOUR-HELM-SITE/api/risk-scan",
         "authentication": "genericCredentialType",
         "genericAuthType": "httpHeaderAuth",
         "sendBody": true,

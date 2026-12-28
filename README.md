@@ -326,7 +326,7 @@ Helm/
 
 ## Screenshots / Demo
 
-> **Demo video:** `<add-link>`   ·   **Live:** https://helm-gray.vercel.app
+> **Demo video:** `<add-link>`   ·   **Live:** link coming with the new deployment
 
 | Screen | Shows |
 |---|---|
@@ -390,7 +390,7 @@ Vector memory needs no variables of its own: it uses the Supabase URL and servic
 
 | Surface | URL |
 |---|---|
-| **Frontend (Next.js + embedded Mastra)** | https://helm-gray.vercel.app |
+| **Frontend (Next.js + embedded Mastra)** | Link coming with the new deployment |
 | **Database** | Supabase Cloud (Postgres + Realtime + Auth) |
 | **Vector DB** | Supabase pgvector (same project) |
 

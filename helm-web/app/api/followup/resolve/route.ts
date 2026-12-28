@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
       {
         const { data: item } = await supabase
           .from("items")
-          .select("text, owner")
+          .select("text, owner, owner_email")
           .eq("id", log.item_id)
           .single();
 
