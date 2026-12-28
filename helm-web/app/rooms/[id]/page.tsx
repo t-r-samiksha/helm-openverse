@@ -251,7 +251,7 @@ export default function RoomPage() {
             }}
           />
           <p className="mt-2 text-center text-xs text-slate-500">
-            Meeting not loading? An ad-blocker or privacy shield may be blocking Jitsi.{" "}
+            Meeting not loading? The free Jitsi video service may be down, or an ad-blocker may be blocking it. You can also meet anywhere and upload the recording.{" "}
             <a href={directJoinUrl} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">
               Open the meeting in a new tab ↗
             </a>

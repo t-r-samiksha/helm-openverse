@@ -298,7 +298,7 @@ export default function SettingsPage() {
           <Plug className="text-blue-400" size={20} />
           <div>
             <p className="text-sm font-medium text-white">Integrations</p>
-            <p className="text-xs text-slate-500">Jira, Asana, Slack, webhooks</p>
+            <p className="text-xs text-slate-500">How tasks look in Jira, Asana and more</p>
           </div>
         </Link>
         <Link href="/settings/intelligence" className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 hover:border-slate-600">

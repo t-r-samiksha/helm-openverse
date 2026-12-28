@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 
 const supabase = createClient(
@@ -7,7 +7,7 @@ const supabase = createClient(
 );
 
 // POST /api/integrations/[id]/test
-// Simulates pushing a sample item through the integration mapping.
+// Previews how a sample task would look in the tool. Sends nothing.
 export async function POST(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -24,10 +24,10 @@ export async function POST(
     }
 
     const sampleItem = {
-      type: "action",
+      type: "action_item",
       text: "Deploy backend API to staging by Friday",
       owner: "dev@example.com",
-      deadline_iso: "2026-07-11",
+      deadline_iso: new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10),
       priority: "high",
     };
 
@@ -42,12 +42,6 @@ export async function POST(
       [fieldMap["deadline"] || "duedate"]: sampleItem.deadline_iso,
       [fieldMap["priority"] || "priority"]: priorityMap[sampleItem.priority] || sampleItem.priority,
     };
-
-    // Mark config as recently tested
-    await supabase
-      .from("integration_configs")
-      .update({ health_status: "ok", last_sync_at: new Date().toISOString() })
-      .eq("id", (await params).id);
 
     return NextResponse.json({ success: true, tool: config.tool, sample_output });
   } catch (error: any) {

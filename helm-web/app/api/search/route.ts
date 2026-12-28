@@ -10,6 +10,9 @@ import { searchDocumentChunks, searchItems, searchTranscriptChunks } from "@/lib
 
 const embeddingModel = google.textEmbeddingModel("gemini-embedding-001");
 
+/** The model sometimes writes its own 【…】 brackets around a source. */
+const plainCitations = (s: string) => s.replace(/【([^【】]*)】/g, (_, x: string) => (x.includes("]") ? `[${x}` : `[${x}]`));
+
 const KNOWLEDGE_ASSISTANT_PROMPT = `You are Helm's knowledge assistant. Answer the user's question using ONLY the meeting context provided below. Rules:
 - Cite sources inline with [Meeting Title], exactly as written in the context.
 - When something changed, say what it was before, what it is now, and the reason if someone gave one. The later date is the current decision.
@@ -197,7 +200,7 @@ export async function POST(req: NextRequest) {
       );
 
       return NextResponse.json(
-        { answer: stripReasoning(answer), results: contextResults },
+        { answer: plainCitations(stripReasoning(answer)), results: contextResults },
         { headers: securityHeaders() }
       );
     }

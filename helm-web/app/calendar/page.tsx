@@ -76,12 +76,14 @@ export default function CalendarPage() {
     const deadlineEvents: CalendarEvent[] = (itemsRes.data ?? []).map((it: {
       id: string; text: string; deadline_iso: string; status: string;
     }) => {
-      const d = new Date(it.deadline_iso);
+      // A deadline is a day, not a moment: midnight UTC would show as 5:30 AM in India.
+      const d = new Date(`${it.deadline_iso.slice(0, 10)}T00:00`);
       return {
         id: it.id,
         title: it.text.length > 40 ? it.text.slice(0, 40) + "…" : it.text,
         start: d,
         end: d,
+        allDay: true,
         kind: "deadline" as const,
         status: it.status,
         href: `/items/${it.id}`,
@@ -123,14 +125,14 @@ export default function CalendarPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 md:px-6">
-      <div className="mb-4 flex items-start justify-between gap-4">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-xl font-semibold text-white">Calendar</h1>
           <p className="mt-1 text-sm text-slate-400">
             Item deadlines and scheduled meetings. Click an event to open it.
           </p>
         </div>
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <ReminderBell refreshKey={reminderRefresh} />
           <button
             onClick={() => setShowReminder(true)}

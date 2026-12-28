@@ -135,7 +135,7 @@ export default function MeetingsPage() {
           <h1 className="text-xl font-semibold text-white">Meetings</h1>
           <p className="mt-1 text-sm text-slate-400">All processed meetings, newest first.</p>
         </div>
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/meetings/next"
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-medium text-slate-200 hover:bg-slate-800"

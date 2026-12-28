@@ -23,10 +23,11 @@ export async function GET(req: NextRequest) {
       .order("created_at", { ascending: false });
 
     if (error) {
-      if (error.message.includes("Could not find the table")) {
-        return NextResponse.json({ integrations: [] });
-      }
-      throw new Error(error.message);
+      throw new Error(
+        error.message.includes("Could not find the table")
+          ? "The Integrations table is missing. Run supabase/integrations.sql in Supabase first."
+          : error.message
+      );
     }
     return NextResponse.json({ integrations: data || [] });
   } catch (error: any) {
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
 }
 
 // POST /api/integrations
-// Body: { workspace_id, tool, project_key, type_map, priority_map, field_map, credentials_encrypted }
+// Body: { workspace_id, tool, project_key, type_map, priority_map, field_map }
 export async function POST(req: NextRequest) {
   try {
     const {
@@ -45,7 +46,6 @@ export async function POST(req: NextRequest) {
       type_map = {},
       priority_map = {},
       field_map = {},
-      credentials_encrypted = {},
     } = await req.json();
 
     if (!workspace_id || !tool) {
@@ -64,8 +64,6 @@ export async function POST(req: NextRequest) {
         type_map,
         priority_map,
         field_map,
-        credentials_encrypted,
-        health_status: "ok",
       })
       .select()
       .single();
@@ -73,7 +71,7 @@ export async function POST(req: NextRequest) {
     if (error) {
       if (error.message.includes("Could not find the table")) {
         return NextResponse.json(
-          { error: "integration_configs table not yet created. Run the setup-db SQL first." },
+          { error: "The Integrations table is missing. Run supabase/integrations.sql in Supabase first." },
           { status: 503 }
         );
       }

@@ -183,7 +183,11 @@ export default function Dashboard() {
       console.error("Role lookup failed:", e);
     }
 
-    // Strategic signals — real 5-engine detector, scoped to the current project.
+    setLoading(false);
+  }
+
+  // Strategic signals: a lead-only route, so it waits until the role is known.
+  async function loadInsights() {
     try {
       const res = await apiFetch(`/api/dashboard/insights?project_id=${PROJECT_ID}`);
       if (res.ok) {
@@ -207,13 +211,17 @@ export default function Dashboard() {
     } catch (err) {
       console.error("Insights fetch failed:", err);
     }
-    setLoading(false);
   }
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadData();
   }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (isManager) loadInsights();
+  }, [isManager]);
 
   // Role gate: employees always get the personal home; managers can toggle to it.
   if (!roleLoading && !isManager) {

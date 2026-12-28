@@ -13,6 +13,7 @@ export type CalendarEvent = {
   title: string;
   start: Date;
   end: Date;
+  allDay?: boolean;
   kind: "deadline" | "room";
   status?: string;
   href: string;
@@ -45,7 +46,7 @@ function eventStyle(event: CalendarEvent) {
 export default function CalendarGrid({ events }: { events: CalendarEvent[] }) {
   const router = useRouter();
   const [view, setView] = useState<View>(
-    typeof window !== "undefined" && window.innerWidth < 768 ? Views.WEEK : Views.MONTH
+    typeof window !== "undefined" && window.innerWidth < 768 ? Views.AGENDA : Views.MONTH
   );
   const [date, setDate] = useState<Date>(new Date());
 
