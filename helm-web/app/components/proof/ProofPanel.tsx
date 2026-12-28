@@ -11,6 +11,15 @@ const LOOK: Record<Status, { icon: LucideIcon; color: string; word: string }> = 
   none: { icon: Minus, color: "var(--text-tertiary)", word: "Not run" },
 };
 
+const SECOND_OPINION: Record<string, string> = {
+  supported: "A second AI read the whole meeting and agrees.",
+  wrong_owner: "The second AI says this belongs to someone else.",
+  wrong_deadline: "The second AI heard a different deadline.",
+  wrong_amount: "The second AI heard a different amount.",
+  not_agreed: "The second AI says the team discussed this but never agreed to it.",
+  invented: "The second AI found nothing in the meeting to support this.",
+};
+
 function rowsFrom(checks: EnkryptChecks): Row[] {
   const rows: Row[] = (checks.evidence ?? []).map((c) => ({
     key: c.id,
@@ -19,6 +28,14 @@ function rowsFrom(checks: EnkryptChecks): Row[] {
     detail: c.detail,
     by: "Helm rule",
   }));
+  if (checks.verifier) {
+    const { verdict, why } = checks.verifier;
+    rows.unshift({
+      key: "verifier", label: "Second opinion", by: "Helm Verifier",
+      status: verdict === "supported" ? "pass" : verdict.startsWith("wrong_") ? "warn" : "fail",
+      detail: `${SECOND_OPINION[verdict] ?? ""}${why ? ` ${why}` : ""}`,
+    });
+  }
   if (checks.unavailable) {
     rows.push({
       key: "ai", label: "Meaning", status: "none", by: "Enkrypt AI",

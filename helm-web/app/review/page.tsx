@@ -5,6 +5,7 @@ import { useManagerGuard } from "../lib/useRole";
 
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import type { EnkryptChecks } from "../components/types";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -24,6 +25,7 @@ type Item = {
   review_reason?: string | null;
   source_quote: string | null;
   meeting_id: string;
+  enkrypt_checks?: EnkryptChecks | null;
 };
 
 type DirUser = { id: string; name: string; email: string | null };
@@ -106,7 +108,7 @@ export default function ReviewPage() {
   }
 
   // ── action handler ──
-  async function act(itemId: string, action: "accept" | "edit" | "discard", text?: string) {
+  async function act(itemId: string, action: "accept" | "edit" | "fix" | "discard", text?: string) {
     setActioning(itemId);
     try {
       const res = await apiFetch("/api/review", {
@@ -121,7 +123,7 @@ export default function ReviewPage() {
       }
       setItems((prev) => prev.filter((i) => i.id !== itemId));
       setEditingId(null);
-      const labels = { accept: "Accepted", edit: "Saved & accepted", discard: "Discarded" };
+      const labels = { accept: "Accepted", edit: "Saved & accepted", fix: "Corrected & accepted", discard: "Discarded" };
       showToast(labels[action], true);
     } finally {
       setActioning(null);
@@ -227,7 +229,7 @@ export default function ReviewPage() {
             <p className="text-3xl mb-3">🛡️</p>
             <p className="text-gray-500 dark:text-gray-400 font-medium">Review queue is empty</p>
             <p className="text-sm text-gray-400 dark:text-gray-600 mt-1">
-              All extracted items passed Enkrypt&apos;s trust threshold.
+              Everything Helm found so far passed its checks.
             </p>
           </div>
         )}
@@ -262,6 +264,7 @@ export default function ReviewPage() {
                   onAccept={() => act(item.id, "accept")}
                   onSaveEdit={() => act(item.id, "edit", editText)}
                   onDiscard={() => act(item.id, "discard")}
+                  onFix={() => act(item.id, "fix")}
                   borderClass="border-red-200 dark:border-red-800"
                 />
               ))}
@@ -279,9 +282,7 @@ export default function ReviewPage() {
                   Pending review — {pendingReview.length} item{pendingReview.length !== 1 ? "s" : ""}
                 </h3>
                 <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
-                  Adherence passed (item is grounded in the transcript) but relevancy scored
-                  lower — the extraction may be off-topic or oddly worded. Accept, refine, or
-                  discard.
+                  One of the checks was unsure about these. Use the correction, edit it, accept or discard.
                 </p>
               </div>
             </div>
@@ -315,6 +316,7 @@ export default function ReviewPage() {
                     onAccept={() => act(item.id, "accept")}
                     onSaveEdit={() => act(item.id, "edit", editText)}
                     onDiscard={() => act(item.id, "discard")}
+                    onFix={() => act(item.id, "fix")}
                     borderClass="border-amber-200 dark:border-amber-800"
                   />
                 );
@@ -343,6 +345,7 @@ function ReviewCard({
   onAccept,
   onSaveEdit,
   onDiscard,
+  onFix,
   borderClass,
 }: {
   item: Item;
@@ -356,9 +359,13 @@ function ReviewCard({
   onAccept: () => void;
   onSaveEdit: () => void;
   onDiscard: () => void;
+  onFix: () => void;
   borderClass: string;
 }) {
   const isEditing = editingId === item.id;
+  const second = item.enkrypt_checks?.verifier;
+  // Without the right owner's name the server can't apply an owner fix.
+  const fix = second?.verdict === "wrong_owner" && !second.owner ? null : second?.fix;
 
   return (
     <div
@@ -414,6 +421,13 @@ function ReviewCard({
         </div>
       )}
 
+      {fix && !isEditing && (
+        <div className="mb-4 rounded-lg border border-blue-800 bg-blue-950 px-3 py-2.5">
+          <p className="mb-1 text-xs font-medium text-blue-300">Suggested correction</p>
+          <p className="text-sm leading-relaxed text-slate-100">{fix}</p>
+        </div>
+      )}
+
       {/* ── Actions ── */}
       <div className="flex items-center gap-2 flex-wrap">
         {isEditing ? (
@@ -434,11 +448,19 @@ function ReviewCard({
           </>
         ) : (
           <>
+            {fix && (
+              <button
+                onClick={onFix}
+                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-500 transition-colors"
+              >
+                Use this correction
+              </button>
+            )}
             <button
               onClick={onAccept}
               className="px-3 py-1.5 rounded-lg bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 text-xs font-medium hover:bg-green-200 dark:hover:bg-green-800 transition-colors"
             >
-              ✓ Accept
+              {fix ? "Keep as written" : "✓ Accept"}
             </button>
             <button
               onClick={onEdit}

@@ -14,7 +14,9 @@ import { ExtractionResultSchema, type ExtractedItem } from "@/lib/mastra/schemas
 import { scoreExtraction } from "@/lib/mastra/scorers/extraction-scorers";
 import { GENERATION_MODEL_NAME } from "@/lib/model";
 import { withLLMTrace } from "@/lib/observability";
+import { enkryptPost, enkryptTrust } from "@/lib/enkrypt";
 import { withRetry } from "@/lib/retry";
+import { askVerifier, capTrust, type Verdict } from "@/lib/verifier";
 import { chunkTranscript } from "@/lib/transcript-chunks";
 import { searchItems, upsertItemEmbeddings, upsertTranscriptChunks } from "@/lib/vector-store";
 import { resolveDeadline } from "@/lib/deadline";
@@ -25,35 +27,8 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY!
 );
-const ENKRYPT_KEY = process.env.ENKRYPT_API_KEY!;
-const ENKRYPT_BASE = "https://api.enkryptai.com";
 export const DEFAULT_PROJECT_ID = "a1b2c3d4-0000-0000-0000-000000000001";
 const embeddingModel = google.textEmbeddingModel("gemini-embedding-001");
-
-async function enkryptPost(path: string, body: unknown) {
-  // Enkrypt enforces a per-minute rate limit (429); a meeting with many items
-  // makes ~4 calls per item, so retry transient failures instead of failing
-  // the whole upload.
-  return withRetry(
-    async () => {
-      const res = await fetch(ENKRYPT_BASE + path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", apikey: ENKRYPT_KEY },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        // Surface the actual Enkrypt error body, not just the status — a 400 here
-        // tells you exactly which field is wrong (e.g. "Missing pii.entities").
-        const errBody = await res.text().catch(() => "");
-        throw Object.assign(new Error(`Enkrypt ${path} → ${res.status}: ${errBody}`), {
-          statusCode: res.status,
-        });
-      }
-      return res.json();
-    },
-    { label: `enkrypt${path}`, delaysMs: [3_000, 8_000, 20_000] }
-  );
-}
 
 /** Runs fn over items, a few at a time, keeping order. */
 async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -182,7 +157,24 @@ type Verified = ExtractedItem & {
   checks: Record<string, unknown> & { evidence: Check[] };
 };
 
-async function verify(item: ExtractedItem, transcript: string, title: string): Promise<Verified> {
+/** Helm Verifier's answer for each item, or nulls if it is off or down. */
+async function secondOpinion(items: ExtractedItem[], transcript: string): Promise<(Verdict | null)[]> {
+  if (!process.env.ADAPTION_API_KEY) return items.map(() => null);
+  try {
+    // Personal details aren't needed to judge an item, so they never leave.
+    return await askVerifier(redactPII(transcript).redacted, items.map((i) => ({
+      text: redactPII(i.text).redacted,
+      owner: i.owner,
+      deadline: i.deadline?.raw,
+      quote: redactPII(i.source_quote).redacted,
+    })));
+  } catch (e) {
+    console.error("Helm Verifier unavailable; other checks still apply:", e);
+    return items.map(() => null);
+  }
+}
+
+async function verify(item: ExtractedItem, transcript: string, title: string, opinion: Promise<Verdict | null>): Promise<Verified> {
   const evidence = checkEvidence({
     text: item.text,
     owner: item.owner,
@@ -198,36 +190,27 @@ async function verify(item: ExtractedItem, transcript: string, title: string): P
   let base = 0.75; // providers down: a person decides
   let scores: Record<string, unknown> = { unavailable: true };
   try {
-    const [adherence, relevancy] = await Promise.all([
-      enkryptPost("/guardrails/adherence", { context, llm_answer: item.text }),
-      enkryptPost("/guardrails/relevancy", {
-        question: `What decisions and action items were discussed in "${title}"?`,
-        llm_answer: item.text,
-      }),
-    ]);
-    const adherence_score = parseFloat(adherence.summary?.adherence_score) || 0;
-    const relevancy_score = parseFloat(relevancy.summary?.relevancy_score) || 0;
-    base = adherence_score !== 1 ? 0 : relevancy_score === 1 ? 0.9 : 0.7;
-    scores = { adherence_score, relevancy_score };
+    ({ base, scores } = await enkryptTrust(context, item.text, title));
   } catch (e) {
     console.error("Enkrypt scoring failed; item sent to review:", e);
   }
 
-  const { trust_score, review_state } = applyEvidence(base, evidence);
+  const second = await opinion;
+  const { trust_score, review_state } = applyEvidence(capTrust(base, second), evidence);
   const problem = evidence.find((c) => c.status === "fail") ?? evidence.find((c) => c.status === "warn");
   return {
     ...item,
     trust_score,
     review_state,
-    review_reason: review_state === "auto" ? null : (problem?.detail ?? null),
-    checks: { ...scores, financial_claim: evidence.some((c) => c.id === "amount"), evidence },
+    review_reason: review_state === "auto" ? null : (second?.why ?? problem?.detail ?? null),
+    checks: { ...scores, financial_claim: evidence.some((c) => c.id === "amount"), evidence, verifier: second },
   };
 }
 
 // ── 5. Save ──────────────────────────────────────────────────────────────────
 type OwnerMatch = { owner_id: string | null; owner_email: string | null; ambiguous: boolean };
 
-async function ownerResolver(): Promise<(name?: string | null) => OwnerMatch> {
+export async function ownerResolver(): Promise<(name?: string | null) => OwnerMatch> {
   const { data } = await supabase.from("users").select("id, name, email");
   const users = (data ?? []).map((u) => ({ ...u, key: String(u.name ?? "").trim().toLowerCase() }));
   return (name) => {
@@ -345,7 +328,10 @@ export async function ingestTranscript(input: {
 
   const extracted = await extract(transcript);
   // Enkrypt limits requests per minute; enkryptPost retries when it says so.
-  const verified = await mapLimit(extracted, 3, (i) => verify(i, transcript, title));
+  const opinions = secondOpinion(extracted, transcript);
+  const verified = await mapLimit(extracted.map((item, n) => ({ item, n })), 3, ({ item, n }) =>
+    verify(item, transcript, title, opinions.then((o) => o[n]))
+  );
 
   // 4. Redact personal data before anything is stored or embedded.
   let pii_found = 0;

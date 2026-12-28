@@ -1,7 +1,7 @@
 """Turns checked meetings into labelled examples by breaking true items on purpose.
 
 Because we make the mistake ourselves, we know the right label and the right
-correction for every broken example. Training and test sets never share a meeting.
+correction for every broken example. Training, dev and test sets never share a meeting.
 
     python verifier/build_dataset.py verifier/data/audited.jsonl
 """
@@ -110,16 +110,53 @@ def build(meetings, rng):
     return rows
 
 
+def claims(m, others, rng):
+    """One version of each item, true or broken, the way Helm meets them.
+
+    Never both versions of the same item: comparing them would give the answer away.
+    """
+    out, people = [], speakers(m)
+
+    def add(text, quote, label, fix, owner, deadline):
+        out.append({"text": text, "owner": owner, "deadline": deadline, "quote": quote, "label": label, "fix": fix})
+
+    for item in m["items"]:
+        made = [(f.__name__, t) for f in (wrong_owner, wrong_deadline, wrong_amount) if (t := f(item, m, rng)) and t != item["text"]]
+        if not made or rng.random() < 0.5:
+            add(item["text"], item["quote"], "supported", None, item["owner"], item["deadline"])
+            continue
+        kind, text = rng.choice([x for x in made if x[0] == "wrong_amount"] or made)
+        owner, deadline = item["owner"], item["deadline"]
+        if kind == "wrong_owner":
+            owner = next(p for p in people if p in text and p not in item["text"])
+        if kind == "wrong_deadline":
+            deadline = WHEN.search(text)[0]
+        add(text, item["quote"], kind, item["text"], owner, deadline)
+    for d in m.get("dropped", []):
+        add(d["text"], d["quote"], "not_agreed", None, None, None)
+    if fake := invented(m, others, rng):
+        when = WHEN.search(fake)
+        lines = [l.split(": ", 1)[1] for l in m["transcript"].splitlines() if ": " in l]
+        add(fake, rng.choice(lines), "invented", None, next((p for p in people if p in fake), None), when and when[0])
+    rng.shuffle(out)
+    return {"id": m["id"], "language": m["language"], "title": m["title"], "transcript": m["transcript"], "claims": out}
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     src = Path(sys.argv[1])
     meetings = [json.loads(l) for l in src.read_text("utf-8").splitlines()]
     rng = random.Random(7)
-    rng.shuffle(meetings)
-    held = max(3, min(60, len(meetings) // 10))
-    test, train = build(meetings[:held], rng), build(meetings[held:], rng)
-    assert not {r["meeting"] for r in test} & {r["meeting"] for r in train}
-    for name, rows in (("train", train), ("test", test)):
+    # The audit only ever appends, so these groups stay the same as more meetings arrive.
+    # dev: for improving prompts. test: only for the numbers we publish. The rest can train a model.
+    dev, test, rest = meetings[:10], meetings[10:50], meetings[50:]
+    for name, group in (("dev", dev), ("test", test)):
+        rng = random.Random(name)
+        rows = [claims(m, [o for o in group if o["title"] != m["title"]], rng) for m in group]
+        (src.parent / f"{name}_meetings.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+        print(name, len(rows), "meetings", dict(collections.Counter(c["label"] for r in rows for c in r["claims"])), dict(collections.Counter(r["language"] for r in rows)))
+    train = build(rest, rng)
+    for name, rows in (("train", train),):
         rng.shuffle(rows)
         (src.parent / f"{name}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
         print(name, len(rows), dict(collections.Counter(r["label"] for r in rows)), dict(collections.Counter(r["language"] for r in rows)))

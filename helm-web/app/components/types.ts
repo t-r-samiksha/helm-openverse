@@ -9,6 +9,8 @@ export type EnkryptChecks = {
   adherence_score?: number;
   relevancy_score?: number;
   unavailable?: boolean;
+  /** Helm Verifier's second opinion (lib/verifier.ts). */
+  verifier?: { verdict: string; why: string | null; fix: string | null; owner?: string | null; deadline?: string | null } | null;
   evidence?: { id: string; label: string; status: "pass" | "warn" | "fail"; detail: string }[];
 };
 

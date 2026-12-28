@@ -10,6 +10,7 @@ import { google } from "@ai-sdk/google";
 import { embed, embedMany } from "ai";
 import { z } from "zod";
 import { searchItems } from "@/lib/vector-store";
+import { recurringBlockers, type BlockedItem } from "@/lib/blockers";
 
 function supa() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -59,35 +60,40 @@ async function decisionVelocity(project_id: string): Promise<Signal | null> {
 }
 
 async function recurringBlockerClusters(project_id: string): Promise<Signal | null> {
-  const supabase = supa();
-  const { data } = await supabase
+  const { data, error } = await supa()
     .from("items")
-    .select("dependency_hints")
+    .select("id, text, owner, dependency_hints, depends_on, meeting_id, meetings(title)")
     .eq("project_id", project_id)
-    .not("dependency_hints", "is", null);
-  const hints: string[] = [];
-  for (const row of data || []) {
-    if (Array.isArray(row.dependency_hints)) hints.push(...row.dependency_hints.filter((h: string) => h?.trim()));
-  }
-  if (hints.length < 4) return null;
+    .neq("review_state", "quarantined")
+    .not("dependency_hints", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw new Error(error.message);
+  const items: BlockedItem[] = (data ?? [])
+    .map((r) => {
+      const m = (Array.isArray(r.meetings) ? r.meetings[0] : r.meetings) as { title?: string } | null;
+      return {
+        id: r.id, text: r.text, owner: r.owner, meeting_id: r.meeting_id,
+        meeting_title: m?.title ?? "a meeting",
+        hints: ((r.dependency_hints ?? []) as string[]).filter((h) => h?.trim()),
+        depends_on: (r.depends_on ?? []) as string[],
+      };
+    })
+    .filter((i) => i.hints.length);
+  const hints = items.flatMap((i) => i.hints);
+  if (new Set(items.map((i) => i.meeting_id)).size < 2) return null;
   const { embeddings } = await embedMany({ model: embeddingModel, values: hints });
-  const cosine = (a: number[], b: number[]) => a.reduce((s, v, i) => s + v * b[i], 0);
-  let clusterCount = 0;
-  let commonTheme = "";
-  for (let i = 0; i < embeddings.length; i++) {
-    const highSim = embeddings.filter((_, j) => j !== i && cosine(embeddings[i], embeddings[j]) > 0.8);
-    if (highSim.length >= 3) {
-      clusterCount++;
-      if (!commonTheme) commonTheme = hints[i];
-    }
-  }
-  if (clusterCount === 0) return null;
+  const [top] = recurringBlockers(items, embeddings);
+  if (!top) return null;
+  const n = top.tasks.length;
   return {
     type: "recurring_blocker",
-    title: "Recurring Blocker Detected",
-    description: `${clusterCount} dependency hint(s) cluster with >80% similarity. Common theme: "${commonTheme.slice(0, 80)}".`,
+    title: "This blocker keeps coming back",
+    description:
+      `"${top.blocker.slice(0, 80)}" came up in ${top.meetings.length} meetings (${top.meetings.slice(0, 3).join(", ")}) ` +
+      `and holds up ${n} ${n === 1 ? "task" : "tasks"}${top.owners.length ? ` for ${top.owners.slice(0, 4).join(", ")}` : ""}. Fix this first.`,
     severity: "warning",
-    action_label: "View blockers",
+    action_label: "See blocked tasks",
   };
 }
 
@@ -107,7 +113,7 @@ async function commitmentDrift(project_id: string): Promise<Signal | null> {
   return {
     type: "commitment_drift",
     title: "Commitment Drift Detected",
-    description: `${drifted.length} open item(s) with deadlines have been modified multiple times without completion.`,
+    description: `${drifted.length} open tasks with deadlines were still being changed 3 or more days after they were agreed.`,
     severity: drifted.length >= 5 ? "critical" : "warning",
     action_label: "Review at-risk items",
   };
