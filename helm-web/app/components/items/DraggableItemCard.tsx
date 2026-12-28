@@ -31,7 +31,11 @@ export default function DraggableItemCard({ item }: { item: Item }) {
       style={style}
       {...listeners}
       {...attributes}
-      onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
+      onPointerDown={(e) => {
+        down.current = { x: e.clientX, y: e.clientY };
+        // This replaces the handler from {...listeners}, so pass the press on or dragging never starts.
+        listeners?.onPointerDown?.(e);
+      }}
       onClick={(e) => {
         // Ignore the click that ends a drag.
         if (down.current) {
@@ -41,7 +45,7 @@ export default function DraggableItemCard({ item }: { item: Item }) {
         }
         router.push(`/items/${item.id}`);
       }}
-      className="cursor-grab touch-none rounded-lg border border-slate-700 bg-slate-800 p-3 text-left shadow-sm transition-colors hover:border-slate-600 active:cursor-grabbing"
+      className="cursor-grab touch-none select-none rounded-lg border border-slate-700 bg-slate-800 p-3 text-left shadow-sm transition-colors hover:border-slate-600 active:cursor-grabbing"
     >
       <p
         className={`mb-2 line-clamp-3 text-sm ${
