@@ -12,17 +12,22 @@ export function readItems(reply: string): unknown[] {
   return parsed.items;
 }
 
-/** Tries each note-taker in turn until one gives a usable list. */
-export async function firstReadable(writers: (() => Promise<string>)[]): Promise<{ reply: string; items: unknown[] }> {
-  let last: unknown = new Error("No AI is available to take notes.");
+/** Tries each AI in turn until one gives a reply that can be read. */
+export async function firstGood<T>(writers: (() => Promise<string>)[], read: (reply: string) => T): Promise<{ reply: string; value: T }> {
+  let last: unknown = new Error("No AI is available.");
   for (const write of writers) {
     try {
       const reply = await write();
-      return { reply, items: readItems(reply) };
+      return { reply, value: read(reply) };
     } catch (e) {
       last = e;
-      console.warn("[pipeline] note-taker failed:", String((e as Error)?.message ?? e).slice(0, 200));
+      console.warn("[ai] reply not usable, trying the next one:", String((e as Error)?.message ?? e).slice(0, 200));
     }
   }
   throw last;
+}
+
+export async function firstReadable(writers: (() => Promise<string>)[]): Promise<{ reply: string; items: unknown[] }> {
+  const { reply, value } = await firstGood(writers, readItems);
+  return { reply, items: value };
 }

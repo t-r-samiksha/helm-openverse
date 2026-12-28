@@ -1,0 +1,11 @@
+[00:02] Priya: Hi everyone, let's start planning the college tech fest. It is on 23 January.
+[00:10] Rahul: Venue first. The main auditorium has the best sound.
+[00:16] Priya: Okay, final decision. The fest will be in the main auditorium.
+[00:24] Rahul: I'll confirm the sound vendor by 22 December.
+[00:31] Ananya: I'll design the fest poster by 20 December.
+[00:38] Priya: And the stage plan?
+[00:42] Ananya: I'll make the stage plan, but I can't start it until Rahul confirms the sound vendor.
+[00:51] Rahul: Entry ticket kitna rakhein?
+[00:55] Priya: Let's fix the ticket at 150 rupees.
+[01:01] Rahul: Done, 150 rupees.
+[01:05] Priya: Great, we meet again next week.

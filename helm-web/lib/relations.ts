@@ -8,7 +8,9 @@
  * validated here: unknown ids, self-links and weak labels are dropped.
  */
 import { generateText } from "ai";
+import { adaptionChat, hasAdaption } from "./adaption.ts";
 import { generationModel, stripReasoning } from "./model.ts";
+import { firstGood } from "./read-items.ts";
 import { withRetry } from "./retry.ts";
 
 export type RelItem = {
@@ -62,18 +64,19 @@ export async function judgeRelations(fresh: RelItem[], old: RelItem[]): Promise<
     ...(i.supersedes_hint ? { says_it_replaces: i.supersedes_hint } : {}),
   });
 
-  const { text } = await withRetry(
-    () =>
-      generateText({
-        model: generationModel,
-        system: SYSTEM,
-        prompt: JSON.stringify({ NEW: [...n].map(view), OLD: [...o].map(view) }),
-        temperature: 0,
-      }),
-    { label: "relations", delaysMs: [3_000, 10_000] }
-  );
-  const raw = stripReasoning(text);
-  const parsed = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  const prompt = JSON.stringify({ NEW: [...n].map(view), OLD: [...o].map(view) });
+  const groq = async () =>
+    (await withRetry(() => generateText({ model: generationModel, system: SYSTEM, prompt, temperature: 0 }), {
+      label: "relations",
+      delaysMs: [3_000, 10_000],
+    })).text;
+  const adaption = () =>
+    adaptionChat("qwen4-35b-a3b", [{ role: "system", content: SYSTEM }, { role: "user", content: prompt }], { delaysMs: [5_000] });
+  // An empty reply here would silently hide a changed decision, so it gets a second try.
+  const { value: parsed } = await firstGood([groq, hasAdaption() ? adaption : groq], (reply) => {
+    const raw = stripReasoning(reply);
+    return JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1));
+  });
 
   const dependencies: Relations["dependencies"] = [];
   for (const d of Array.isArray(parsed.dependencies) ? parsed.dependencies : []) {
