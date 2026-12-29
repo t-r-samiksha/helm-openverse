@@ -16,7 +16,9 @@ const BRIEF_SYSTEM_PROMPT =
   "You are Helm's briefing assistant. Synthesize a comprehensive project brief from the " +
   "meeting history provided. Include: 1) Project Goal, 2) Current Progress, 3) Completed Work, " +
   "4) Pending Work, 5) Team Responsibilities, 6) Key Decisions Made. Cite meetings with " +
-  "[Meeting Title]. Format with clear headings. This brief is for a new team member joining the project.";
+  "[Meeting Title]. Each task shows its status today: trust that over anything said in a meeting, " +
+  "and never call a finished task pending. Decisions marked REPLACED no longer apply. " +
+  "Format with clear headings and short bullet points, no tables. This brief is for a new team member joining the project.";
 
 // GET /api/projects/[id]/brief — return the most recent cached brief
 export async function GET(
@@ -74,12 +76,23 @@ export async function POST(
       );
     }
 
+    // Search results hold what was said. The status today comes from the table.
+    const { data: live, error: liveError } = await supabase
+      .from("items")
+      .select("id, status, supersedes_id")
+      .eq("project_id", projectId);
+    if (liveError) throw new Error(liveError.message);
+    const status = new Map((live ?? []).map((i) => [i.id, i.status]));
+    const replaced = new Set((live ?? []).map((i) => i.supersedes_id).filter(Boolean));
+
     // Build context string for the LLM
     const contextLines: string[] = [];
     for (const r of itemResults) {
       contextLines.push(
         `[${r.meeting_title || "Meeting"}] [${r.type || "item"}] ${r.text}` +
-          (r.owner ? ` (owner: ${r.owner})` : "")
+          (r.owner ? ` (owner: ${r.owner})` : "") +
+          (r.type === "action_item" ? ` (status today: ${status.get(r.item_id) ?? "unknown"})` : "") +
+          (replaced.has(r.item_id) ? " (REPLACED by a later decision)" : "")
       );
     }
     for (const r of chunkResults) {

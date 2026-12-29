@@ -35,7 +35,7 @@ const aggregateStep = createStep({
       supabase.from("meetings").select("id, title").eq("project_id", project_id).gte("date", periodStart),
       supabase
         .from("items")
-        .select("text, type, status, meeting_id, created_at")
+        .select("id, supersedes_id, text, type, status, meeting_id, created_at")
         .eq("project_id", project_id)
         .neq("review_state", "quarantined"),
     ]);
