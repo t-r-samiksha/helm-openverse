@@ -7,6 +7,8 @@
 **Most meeting tools stop at the summary. Helm closes the loop:**
 **extract → validate → remember → monitor → act → reason.**
 
+### [▶ Watch the demo (5 min)](https://drive.google.com/file/d/1F4bBvnX2A4MfzkpQCtI9iGUV1lglB4_9/view?usp=sharing) &nbsp;·&nbsp; [Open the live site](https://helm-openverse.vercel.app)
+
 [![Mastra](https://img.shields.io/badge/Mastra-Agents%20%C2%B7%20Workflows%20%C2%B7%20Evals-000000?style=for-the-badge)](https://mastra.ai)
 [![pgvector](https://img.shields.io/badge/Supabase%20pgvector-Vector%20Memory-3ECF8E?style=for-the-badge)](https://supabase.com/docs/guides/database/extensions/pgvector)
 [![Adaption Labs](https://img.shields.io/badge/Adaption%20Labs-Helm%20Verifier-6E56CF?style=for-the-badge)](https://adaptionlabs.ai)
@@ -326,7 +328,7 @@ Helm/
 
 ## Screenshots / Demo
 
-> **Demo video:** `<add-link>`   ·   **Live:** link coming with the new deployment
+> **Demo video:** [Watch on Google Drive (5 min)](https://drive.google.com/file/d/1F4bBvnX2A4MfzkpQCtI9iGUV1lglB4_9/view?usp=sharing)   ·   **Live:** [helm-openverse.vercel.app](https://helm-openverse.vercel.app)
 
 | Screen | Shows |
 |---|---|
