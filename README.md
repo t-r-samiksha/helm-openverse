@@ -332,14 +332,24 @@ Helm/
 
 > **Demo video:** [Watch on Google Drive (5 min)](https://drive.google.com/file/d/1F4bBvnX2A4MfzkpQCtI9iGUV1lglB4_9/view?usp=sharing)   ·   **Live:** [helm-openverse.vercel.app](https://helm-openverse.vercel.app)
 
-| Screen | Shows |
-|---|---|
-| **Dashboard** | *(screenshot)* Trust-scored action items sorted blocked → at-risk → open, strategic signals, approval-queue widget |
-| **Review Queue** | *(screenshot)* The quarantined `$50k` hallucination with its source-quote diff |
-| **Approval Queue** | *(screenshot)* A tiered follow-up draft with the "policy passed" badge and **Approve & send** |
-| **Ask** | *(screenshot)* *"Why did we switch databases?"* → cited answer noting the superseded MongoDB decision |
-| **Live Room** | *(screenshot)* Jitsi room recording, ends → auto-transcribes → items appear |
-| **Team / Reports** | *(screenshot)* Manager team-status table + weekly report with meeting-ROI badges |
+<table>
+<tr>
+<td width="50%"><img src="docs/screens/dashboard.jpg" alt="Dashboard screen"><br><b>Dashboard</b><br>What's late, stuck and done across the team</td>
+<td width="50%"><img src="docs/screens/trust.jpg" alt="Why trust this? screen"><br><b>Why trust this?</b><br>The exact words behind a task, and every check it passed</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screens/review.jpg" alt="Review queue screen"><br><b>Review queue</b><br>A task given to the wrong person, with the suggested fix</td>
+<td width="50%"><img src="docs/screens/decisions.jpg" alt="Decisions screen"><br><b>Decisions</b><br>Changed decisions side by side, with the reason</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screens/ask.jpg" alt="Ask screen"><br><b>Ask</b><br>An answer that names the meeting it came from</td>
+<td width="50%"><img src="docs/screens/approvals.jpg" alt="Approval queue screen"><br><b>Approval queue</b><br>Follow-ups wait here until a person presses send</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/screens/chat.jpg" alt="Team chat screen"><br><b>Team chat</b><br>Live chat next to the work</td>
+<td width="50%"><img src="docs/screens/report.jpg" alt="Weekly report screen"><br><b>Weekly report</b><br>Done, pending, and what was decided</td>
+</tr>
+</table>
 
 ---
 
@@ -358,9 +368,11 @@ npm install
 cp .env.example .env            # backend uses SUPABASE_URL (no NEXT_PUBLIC_ prefix)
 npm run dev                     # -> Mastra dev playground
 
-# 3 - One-time DB setup, both in the Supabase SQL Editor:
+# 3 - One-time DB setup, in the Supabase SQL Editor, in this order:
 #     a) GET /api/setup-db returns idempotent SQL for the extended tables
 #     b) run helm-web/supabase/pgvector.sql for vector memory
+#     c) run helm-web/supabase/integrations.sql for the Integrations page
+#     d) run helm-web/supabase/security.sql last, to lock down access
 ```
 
 ---
@@ -394,7 +406,7 @@ Vector memory needs no variables of its own: it uses the Supabase URL and servic
 
 | Surface | URL |
 |---|---|
-| **Frontend (Next.js + embedded Mastra)** | Link coming with the new deployment |
+| **Frontend (Next.js + embedded Mastra)** | [helm-openverse.vercel.app](https://helm-openverse.vercel.app) |
 | **Database** | Supabase Cloud (Postgres + Realtime + Auth) |
 | **Vector DB** | Supabase pgvector (same project) |
 
