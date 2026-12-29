@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useState } from "react";
 import {
@@ -48,15 +49,23 @@ export default function KanbanBoard({ initialItems }: { initialItems: Item[] }) 
     // Optimistic update.
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: newStatus } : i)));
 
-    const { error: updateErr } = await supabase
-      .from("items")
-      .update({ status: newStatus })
-      .eq("id", id);
+    let problem: string | null = null;
+    if (newStatus === "done") {
+      // Finishing a task can free others, so it goes through the server.
+      const res = await apiFetch(`/api/items/${id}/complete`, { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) problem = data.error ?? "please try again";
+      const freed = new Set<string>((data.released ?? []).map((r: { id: string }) => r.id));
+      if (freed.size) setItems((prev) => prev.map((i) => (freed.has(i.id) ? { ...i, status: "open" } : i)));
+    } else {
+      const { error: updateErr } = await supabase.from("items").update({ status: newStatus }).eq("id", id);
+      problem = updateErr?.message ?? null;
+    }
 
-    if (updateErr) {
+    if (problem) {
       // Roll back.
       setItems((prev) => prev.map((i) => (i.id === id ? { ...i, status: prevStatus } : i)));
-      setError(`Could not move item: ${updateErr.message}`);
+      setError(`Could not move item: ${problem}`);
       setTimeout(() => setError(null), 4000);
     }
   }

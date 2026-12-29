@@ -115,7 +115,8 @@ export default function ItemDetailPage() {
 
   async function markDone() {
     if (!item) return;
-    await supabase.from("items").update({ status: "done" }).eq("id", item.id);
+    const res = await apiFetch(`/api/items/${item.id}/complete`, { method: "POST" });
+    if (!res.ok) return;
     setItem({ ...item, status: "done" });
     setForm((f) => ({ ...f, status: "done" }));
   }

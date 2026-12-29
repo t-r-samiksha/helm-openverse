@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -69,9 +70,11 @@ export default function MeetingDetailPage() {
   }, [meetingId]);
 
   async function markDone(itemId: string) {
-    await supabase.from("items").update({ status: "done" }).eq("id", itemId);
+    const res = await apiFetch(`/api/items/${itemId}/complete`, { method: "POST" });
+    if (!res.ok) return;
+    const freed = new Set<string>(((await res.json()).released ?? []).map((r: { id: string }) => r.id));
     setItems((prev) =>
-      prev.map((it) => (it.id === itemId ? { ...it, status: "done" } : it))
+      prev.map((it) => (it.id === itemId ? { ...it, status: "done" } : freed.has(it.id) ? { ...it, status: "open" } : it))
     );
   }
 

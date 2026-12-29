@@ -1,5 +1,6 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { releasedBy } from "@/lib/release";
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -32,7 +33,7 @@ export async function POST(
     // Fetch owner before marking done (needed for profile update)
     const { data: fullItem } = await supabase
       .from("items")
-      .select("owner")
+      .select("owner, project_id")
       .eq("id", id)
       .single();
 
@@ -43,6 +44,21 @@ export async function POST(
       .eq("id", id);
 
     if (updateErr) throw new Error(updateErr.message);
+
+    // Free any task that was waiting only on this one. The next risk scan does
+    // the same, so a failure here is not worth failing the whole request for.
+    let siblings = supabase.from("items").select("id, text, owner, status, depends_on");
+    siblings = fullItem?.project_id ? siblings.eq("project_id", fullItem.project_id) : siblings.contains("depends_on", [id]);
+    const { data: waiting } = await siblings;
+    let released = releasedBy(id, waiting ?? []);
+    if (released.length > 0) {
+      const { error } = await supabase
+        .from("items")
+        .update({ status: "open" })
+        .in("id", released.map((r) => r.id))
+        .eq("status", "blocked");
+      if (error) released = [];
+    }
 
     // Resolve any pending follow-up logs for this item
     const { data: resolvedLogs } = await supabase
@@ -94,7 +110,7 @@ export async function POST(
       }
     }
 
-    return NextResponse.json({ ok: true, item_id: id, status: "done" });
+    return NextResponse.json({ ok: true, item_id: id, status: "done", released: released.map(({ id, text, owner }) => ({ id, text, owner })) });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

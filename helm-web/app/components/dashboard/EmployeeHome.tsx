@@ -35,6 +35,7 @@ export default function EmployeeHome({ userName }: { userName: string }) {
   const [items, setItems] = useState<Item[] | null>(null);
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [showDone, setShowDone] = useState(false);
+  const [freed, setFreed] = useState<{ id: string; text: string; owner: string | null }[]>([]);
 
   const load = useCallback(async () => {
     const [itemsRes, meetingsRes] = await Promise.all([
@@ -58,7 +59,15 @@ export default function EmployeeHome({ userName }: { userName: string }) {
   async function markDone(id: string) {
     // Optimistic — then persist.
     setItems((prev) => (prev ? prev.map((i) => (i.id === id ? { ...i, status: "done" } : i)) : prev));
-    await apiFetch(`/api/items/${id}/complete`, { method: "POST" }).catch(() => {});
+    try {
+      const res = await apiFetch(`/api/items/${id}/complete`, { method: "POST" });
+      if (!res.ok) throw new Error();
+      const released: { id: string; text: string; owner: string | null }[] = (await res.json()).released ?? [];
+      setFreed((prev) => [...prev, ...released]);
+      setItems((prev) => prev && prev.map((i) => (released.some((r) => r.id === i.id) ? { ...i, status: "open" } : i)));
+    } catch {
+      load(); // Not saved: show what is really stored.
+    }
   }
 
   const meetingTitle = new Map(meetings.map((m) => [m.id, m.title]));
@@ -112,6 +121,15 @@ export default function EmployeeHome({ userName }: { userName: string }) {
         {/* Section 2: My tasks (main) */}
         <div className="lg:col-span-2">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-400">My tasks</h2>
+
+          {freed.length > 0 && (
+            <div role="status" className="mb-4 rounded-xl border border-emerald-900 bg-emerald-950/40 p-3 text-sm text-emerald-200">
+              <p className="font-medium">Nice work. That unblocked:</p>
+              {freed.map((f) => (
+                <p key={f.id} className="mt-1 text-emerald-300/90">{f.text}</p>
+              ))}
+            </div>
+          )}
 
           {list.length === 0 && (
             <div className="rounded-xl border border-slate-800 bg-slate-900 py-12 text-center text-sm text-slate-500">
