@@ -18,8 +18,8 @@ test("weekly report counts tasks, decisions and what each meeting produced", () 
 });
 
 test("a brief is shown without Markdown marks", () => {
-  assert.deepEqual(briefLines("## 1. Goal\n\nRun the **fest**.\n- *Rahul*: lights\n---\n**Team**\n| Who | What |\n|---|---|\n| Rahul | Lights |"), [
-    { kind: "heading", text: "1. Goal" }, { kind: "text", text: "Run the fest." }, { kind: "bullet", text: "Rahul: lights" },
+  assert.deepEqual(briefLines("## 1. Goal\n\nRun the **fest**.\n- *Rahul*: lights [*Kickoff*]\n---\n**Team**\n| Who | What |\n|---|---|\n| Rahul | Lights |"), [
+    { kind: "heading", text: "1. Goal" }, { kind: "text", text: "Run the fest." }, { kind: "bullet", text: "Rahul: lights [Kickoff]" },
     { kind: "heading", text: "Team" }, { kind: "bullet", text: "Who · What" }, { kind: "bullet", text: "Rahul · Lights" },
   ]);
 });
