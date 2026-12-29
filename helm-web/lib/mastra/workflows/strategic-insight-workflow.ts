@@ -101,19 +101,19 @@ async function commitmentDrift(project_id: string): Promise<Signal | null> {
   const supabase = supa();
   const { data } = await supabase
     .from("items")
-    .select("created_at, updated_at")
+    .select("deadline_iso")
     .eq("project_id", project_id)
     .neq("status", "done")
     .not("deadline_iso", "is", null);
   if (!data || data.length === 0) return null;
   const drifted = data.filter(
-    (i) => new Date(i.updated_at).getTime() - new Date(i.created_at).getTime() > 3 * 24 * 60 * 60 * 1000
+    (i) => Date.now() - new Date(i.deadline_iso).getTime() > 3 * 24 * 60 * 60 * 1000
   );
   if (drifted.length < 3) return null;
   return {
     type: "commitment_drift",
     title: "Commitment Drift Detected",
-    description: `${drifted.length} open tasks with deadlines were still being changed 3 or more days after they were agreed.`,
+    description: `${drifted.length} open tasks are more than 3 days past the date that was agreed.`,
     severity: drifted.length >= 5 ? "critical" : "warning",
     action_label: "Review at-risk items",
   };

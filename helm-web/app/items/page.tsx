@@ -50,7 +50,7 @@ export default function ItemsPage() {
   // Employees see only their own items (owner is free-text name matching).
   const visible = isManager
     ? items
-    : (items ?? []).filter((i) => (i.owner || "").toLowerCase() === myName.toLowerCase());
+    : (items ?? []).filter((i) => i.type === "action_item" && (i.owner || "").toLowerCase() === myName.toLowerCase());
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 md:px-6">

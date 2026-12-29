@@ -4,6 +4,7 @@ import { apiFetch } from "@/app/lib/apiFetch";
 import { useManagerGuard } from "../lib/useRole";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { FileBarChart } from "lucide-react";
 import WeeklyReportCard, { type WeeklyReport } from "../components/reports/WeeklyReportCard";
 import { PROJECT_ID } from "../lib/project";
@@ -82,6 +83,13 @@ export default function ReportsPage() {
             Per-week summary of meetings, tasks, decisions, and ROI.
           </p>
         </div>
+        <div className="flex shrink-0 gap-2">
+        <Link
+          href={`/workspace/${PROJECT_ID}`}
+          className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800"
+        >
+          Project brief
+        </Link>
         <button
           onClick={generate}
           disabled={generating}
@@ -89,6 +97,7 @@ export default function ReportsPage() {
         >
           {generating ? "Generating…" : "Generate report"}
         </button>
+        </div>
       </div>
 
       {reports === null && <div className="h-64 animate-pulse rounded-2xl bg-slate-900" />}

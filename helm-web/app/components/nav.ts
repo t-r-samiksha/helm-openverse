@@ -53,6 +53,7 @@ export const NAV_ITEMS: NavItem[] = [
 
 /** Simplified nav for employees/ICs — personal work only, no org-wide tools. */
 export const EMPLOYEE_NAV_ITEMS: NavItem[] = [
+  { label: "Dashboard", href: "/", icon: LayoutDashboard, group: "Workspace" },
   { label: "My Tasks", href: "/items", icon: ListTodo, group: "Workspace" },
   { label: "Meetings", href: "/meetings", icon: Mic, group: "Workspace" },
   { label: "Chat", href: "/chat", icon: MessageSquare, badge: "chat", group: "Workspace" },

@@ -5,6 +5,7 @@
 import { createWorkflow, createStep } from "@mastra/core/workflows";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
+import { weekSummary } from "../../week-summary";
 
 function supa() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
@@ -30,41 +31,27 @@ const aggregateStep = createStep({
     const periodEnd = now.toISOString();
     const periodStart = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
 
-    const [{ data: meetings }, { data: items }] = await Promise.all([
+    const [meetingsRes, itemsRes] = await Promise.all([
       supabase.from("meetings").select("id, title").eq("project_id", project_id).gte("date", periodStart),
       supabase
         .from("items")
-        .select("id, text, type, status, meeting_id, created_at")
+        .select("text, type, status, meeting_id, created_at")
         .eq("project_id", project_id)
-        .gte("updated_at", periodStart),
+        .neq("review_state", "quarantined"),
     ]);
+    // A failed read must not turn into a report full of zeros.
+    const readError = meetingsRes.error ?? itemsRes.error;
+    if (readError) throw new Error(readError.message);
 
-    const allMeetings = meetings || [];
-    const allItems = items || [];
-    const itemsByMeeting = new Map<string, number>();
-    for (const it of allItems) {
-      if (it.meeting_id) itemsByMeeting.set(it.meeting_id, (itemsByMeeting.get(it.meeting_id) || 0) + 1);
-    }
-    const meeting_roi_scores = allMeetings.map((m) => ({
-      meeting_id: m.id,
-      meeting_title: m.title,
-      items_produced: itemsByMeeting.get(m.id) || 0,
-    }));
-    const major_decisions = allItems
-      .filter((i) => i.type === "decision" && i.created_at >= periodStart)
-      .map((i) => i.text)
-      .slice(0, 10);
+    const allMeetings = meetingsRes.data ?? [];
+    const summary = weekSummary(allMeetings, itemsRes.data ?? [], periodStart);
 
     const report = {
       project_id,
       period_start: periodStart,
       period_end: periodEnd,
       meetings_count: allMeetings.length,
-      items_completed: allItems.filter((i) => i.status === "done").length,
-      items_pending: allItems.filter((i) => ["open", "in_progress"].includes(i.status)).length,
-      items_at_risk: allItems.filter((i) => ["at_risk", "blocked"].includes(i.status)).length,
-      major_decisions,
-      meeting_roi_scores,
+      ...summary,
       generated_at: now.toISOString(),
     };
 
@@ -80,7 +67,7 @@ const aggregateStep = createStep({
     });
     if (error) throw new Error(error.message);
 
-    const zeroROI = meeting_roi_scores.filter((m) => m.items_produced === 0).map((m) => `"${m.meeting_title}"`);
+    const zeroROI = summary.meeting_roi_scores.filter((m) => m.items_produced === 0).map((m) => `"${m.meeting_title}"`);
     return { project_id, report, zeroROI };
   },
 });

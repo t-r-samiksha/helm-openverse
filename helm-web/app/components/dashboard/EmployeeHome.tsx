@@ -41,6 +41,7 @@ export default function EmployeeHome({ userName }: { userName: string }) {
       supabase
         .from("items")
         .select("id, text, owner, status, trust_score, deadline_iso, deadline_raw, meeting_id")
+        .eq("type", "action_item")
         .ilike("owner", userName)
         .order("deadline_iso", { ascending: true, nullsFirst: false }),
       supabase.from("meetings").select("id, title, date, created_at").order("created_at", { ascending: false }).limit(5),
