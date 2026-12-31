@@ -5,22 +5,14 @@ import Link from "next/link";
 import { ArrowRight, Check, Menu, ShipWheel, X } from "lucide-react";
 import { face } from "./fonts";
 import FoolHelm from "./FoolHelm";
-import Product, { Person } from "./Product";
-import Threads from "./Threads";
+import { Person } from "./people";
+import Product from "./Product";
 import Unblock from "./Unblock";
 import { INTEGRATIONS, PLANS, ROADMAP, USE_CASES } from "./content";
 import { LOGOS } from "./logos";
 import s from "./landing.module.css";
 
 const NAV = [["#product", "Product"], ["#use-cases", "Use cases"], ["#integrations", "Integrations"], ["#roadmap", "Roadmap"], ["#pricing", "Pricing"]];
-
-const HEARD = ["“I'll do it, by Friday”", "“Wait, who's booking sound?”", "“Budget pachaas hazaar”", "“Not this year”"];
-const LANES: { who: "Priya" | "Rahul" | "Ananya" | "Meera"; color: string; text: string }[] = [
-  { who: "Priya", color: "#ffc845", text: "Get the permission letter" },
-  { who: "Rahul", color: "#5fb4ff", text: "Confirm the sound vendor" },
-  { who: "Ananya", color: "#ff8a9f", text: "Finish the stage plan" },
-  { who: "Meera", color: "#46dba4", text: "Open the ticket page" },
-];
 
 const Logo = () => <Link href="/" className={s.logo}><ShipWheel size={26} aria-hidden />Helm</Link>;
 const Actions = () => (
@@ -55,22 +47,8 @@ export default function Landing() {
           <h1>Where meetings turn into finished work</h1>
           <p>Helm finds what your team promised, checks it against the exact words, and follows up until it is done.</p>
           <Actions />
-          <div className={s.loom} role="img" aria-label="Tangled threads of conversation pass through Helm and come out as one clear task for each person.">
-            <Threads />
-            <span className={s.wheel} aria-hidden><ShipWheel size={58} strokeWidth={1.6} /></span>
-            <div className={s.heard} aria-hidden>{HEARD.map((q) => <span key={q}>{q}</span>)}</div>
-            <div className={s.lanes} aria-hidden>
-              {LANES.map((l) => <div key={l.who}><i style={{ background: l.color }}><Check size={14} strokeWidth={3.5} /></i><b>{l.text}</b><span>{l.who}</span></div>)}
-            </div>
-          </div>
-        </section>
-
-        <section id="product" className={s.product}>
-          <div className={s.head}>
-            <h2>One meeting, <span>and everyone knows what happens next.</span></h2>
-            <p>Click around this sample team. Pick a task to see the words behind it.</p>
-          </div>
-          <Product />
+          <div id="product" className={s.stage}><Product /></div>
+          <p className={s.hint}>Hinglish, Tanglish and English in one call, and nothing got lost. Click around, it works.</p>
         </section>
 
         <section className={s.problem}>
@@ -191,7 +169,6 @@ export default function Landing() {
         </section>
 
         <section className={s.end}>
-          <Threads />
           <h2>Bring your next meeting. Leave with it handled.</h2>
           <Actions />
         </section>
