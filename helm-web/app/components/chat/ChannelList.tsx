@@ -42,7 +42,7 @@ export default function ChannelList({
             channel={c}
             active={c.id === selectedId}
             onSelect={onSelect}
-            icon={<Hash size={15} />}
+            icon={<Hash size={17} />}
             canDelete={canDeleteChannel}
             onDelete={onDeleteChannel}
           />
@@ -66,12 +66,10 @@ export default function ChannelList({
 
 function Group({ title, onAdd, children }: { title: string; onAdd: () => void; children: React.ReactNode }) {
   return (
-    <div className="mb-4">
-      <div className="mb-1 flex items-center justify-between px-2">
-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{title}</span>
-        <button onClick={onAdd} className="text-slate-500 hover:text-slate-200" aria-label={`Add ${title}`}>
-          <Plus size={14} />
-        </button>
+    <div className="mb-6">
+      <div className="mb-1 flex items-center justify-between pr-1 pl-3">
+        <h2 className="text-sm text-soft">{title}</h2>
+        <button onClick={onAdd} className="rounded-full p-1.5 text-soft hover:bg-fill hover:text-ink" aria-label="New channel"><Plus size={17} /></button>
       </div>
       <div className="space-y-0.5">{children}</div>
     </div>
@@ -95,26 +93,26 @@ function ChannelRow({
 }) {
   return (
     <div
-      className={`group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-sm transition-colors ${
-        active ? "bg-blue-600/15 text-blue-300" : "text-slate-300 hover:bg-slate-800"
+      className={`group flex w-full items-center gap-2 rounded-lg px-3 py-2 transition-colors ${
+        active ? "bg-page font-semibold text-ink shadow-sm" : "text-ink-2 hover:bg-fill"
       }`}
     >
       <button onClick={() => onSelect(channel.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-        <span className="shrink-0 text-slate-500">{icon}</span>
+        <span className="shrink-0 text-soft">{icon}</span>
         <span className="flex-1 truncate">{channel.name}</span>
       </button>
       <UnreadBadge count={channel.unread} />
       {canDelete && onDelete && (
         <button
           onClick={() => {
-            if (window.confirm(`Delete #${channel.name}? This can't be undone.`)) {
+            if (window.confirm(`Delete ${channel.name} and all its messages? This can't be undone.`)) {
               onDelete(channel.id);
             }
           }}
-          className="shrink-0 text-slate-600 opacity-0 hover:text-red-400 group-hover:opacity-100"
+          className="shrink-0 text-soft opacity-0 hover:text-bad focus-visible:opacity-100 group-hover:opacity-100"
           aria-label={`Delete #${channel.name}`}
         >
-          <Trash2 size={13} />
+          <Trash2 size={15} />
         </button>
       )}
     </div>

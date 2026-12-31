@@ -3,7 +3,7 @@ import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Hash, User } from "lucide-react";
+import { ArrowLeft, Hash } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { Channel, Message } from "./types";
 import ChannelList from "./ChannelList";
@@ -12,6 +12,7 @@ import MessageComposer from "./MessageComposer";
 import ChannelMembersButton from "./ChannelMembersButton";
 import { PROJECT_ID } from "@/app/lib/project";
 import { getLastRead, setLastRead } from "./unread";
+import { Avatar, Loading, Page, Problem, Toast } from "../ui";
 
 type DirectoryUser = { id: string; name: string; email?: string; role?: string };
 
@@ -27,6 +28,10 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
   const [error, setError] = useState<string | null>(null);
   const [channelMembers, setChannelMembers] = useState<Map<string, string[]>>(new Map());
   const [typingUsers, setTypingUsers] = useState<string[]>([]);
+  const [toast, setToast] = useState("");
+  // On a phone the list and the conversation take turns.
+  const [listOpen, setListOpen] = useState(!initialChannelId);
+  const fail = (text: string) => { setToast(text); setTimeout(() => setToast(""), 5000); };
   const selectedIdRef = useRef<string | null>(null);
   const didBootstrapRef = useRef(false);
   const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -66,7 +71,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       if (session && expiresAtMs <= Date.now()) {
         const { data: refreshed, error: refreshErr } = await supabase.auth.refreshSession();
         if (refreshErr || !refreshed.session) {
-          setError("Your session expired — please sign in again.");
+          setError("You were signed out. Please sign in again.");
           return;
         }
         session = refreshed.session;
@@ -74,7 +79,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
 
       const user = session?.user;
       if (!user) {
-        setError("You're not signed in — please sign in again to use chat.");
+        setError("Please sign in again to use chat.");
         return;
       }
       setCurrentUserId(user.id);
@@ -89,7 +94,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       if (usersError) console.error("Failed to load users directory:", usersError);
       if (memberError) console.error("Failed to load channel_members:", memberError);
       if (usersError?.code === "PGRST303" || memberError?.code === "PGRST303") {
-        setError("Your session expired — please refresh the page or sign in again.");
+        setError("You were signed out. Please refresh the page or sign in again.");
         return;
       }
       const directoryUsers = (users as DirectoryUser[]) ?? [];
@@ -330,6 +335,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
 
   function selectChannel(id: string) {
     setSelectedId(id);
+    setListOpen(false);
     // Instant visual clear for snappy UX; the message-history effect above
     // persists the real (server-timestamp-based) last-read mark once that
     // channel's messages come back.
@@ -357,10 +363,11 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        console.error("Send message failed:", data.error);
+        throw new Error(data.error);
       }
-    } catch (err) {
-      console.error("Send message failed:", err);
+    } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
+      fail("That message was not sent. Please try again.");
     }
   }
 
@@ -370,7 +377,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       (c) => !c.is_dm && c.name.trim().toLowerCase() === name.trim().toLowerCase()
     );
     if (nameTaken) {
-      alert(`A channel named "${name}" already exists.`);
+      fail(`There is already a channel called ${name}.`);
       return;
     }
     // No members picked = an open channel visible to the whole project (no
@@ -396,7 +403,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       selectChannel(data.channel.id);
     } else {
       const data = await res.json().catch(() => ({}));
-      alert("Couldn't create channel: " + (data.error || "unknown error"));
+      fail(data.error || "Could not create the channel.");
     }
   }
 
@@ -417,14 +424,14 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       selectChannel(data.channel.id);
     } else {
       const data = await res.json().catch(() => ({}));
-      alert("Couldn't start DM: " + (data.error || "unknown error"));
+      fail(data.error || "Could not start the conversation.");
     }
   }
 
   async function deleteChannel(channelId: string) {
     const { error } = await supabase.from("channels").delete().eq("id", channelId);
     if (error) {
-      alert("Couldn't delete channel: " + error.message);
+      fail("Could not delete the channel.");
       return;
     }
     setChannels((prev) => prev.filter((c) => c.id !== channelId));
@@ -439,76 +446,35 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
     }
   }
 
-  if (loading) {
-    return (
-      <div className="mx-auto flex h-[calc(100vh-4rem)] max-w-6xl px-4 py-6 md:px-6">
-        <div className="h-full w-full animate-pulse rounded-2xl bg-slate-900" />
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="mx-auto flex h-[calc(100vh-4rem)] max-w-6xl items-center justify-center px-4 py-6 md:px-6">
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 px-6 py-8 text-center">
-          <p className="text-sm text-slate-300">{error}</p>
-          <button
-            onClick={() => {
-              setLoading(true);
-              bootstrap();
-            }}
-            className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-500"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <Page title="Chat"><Loading /></Page>;
+  if (error) return <Page title="Chat"><Problem retry={() => { setLoading(true); bootstrap(); }}>{error}</Problem></Page>;
 
   return (
-    <div className="mx-auto flex h-[calc(100vh-4rem)] max-w-6xl gap-4 px-4 py-6 md:px-6">
-      {/* Channel list */}
-      <aside className="hidden w-60 shrink-0 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-900 p-3 md:block">
-        <ChannelList
-          channels={channels}
-          selectedId={selectedId}
-          onSelect={selectChannel}
-          directory={directory.filter((u) => u.id !== currentUserId)}
-          onCreateChannel={createChannel}
-          onCreateDM={createDM}
-          canDeleteChannel={isManager}
-          onDeleteChannel={deleteChannel}
-        />
+    <div className="flex h-full">
+      <aside className={`w-full shrink-0 overflow-y-auto border-r border-line bg-panel p-4 md:block md:w-72 ${listOpen ? "" : "hidden"}`}>
+        <h1 className="px-3 pt-2 pb-4 text-2xl font-semibold text-ink">Chat</h1>
+        <ChannelList channels={channels} selectedId={selectedId} onSelect={selectChannel} directory={directory.filter((u) => u.id !== currentUserId)}
+          onCreateChannel={createChannel} onCreateDM={createDM} canDeleteChannel={isManager} onDeleteChannel={deleteChannel} />
       </aside>
 
-      {/* Thread */}
-      <section className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
+      <section className={`min-w-0 flex-1 flex-col md:flex ${listOpen ? "hidden" : "flex"}`}>
         {selected ? (
           <>
-            <header className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
-              <div className="flex min-w-0 items-center gap-2">
-                <span className="shrink-0 text-slate-500">
-                  {selected.is_dm ? <User size={16} /> : <Hash size={16} />}
-                </span>
-                <h2 className="truncate font-medium text-white">{selected.name}</h2>
-              </div>
+            <header className="flex items-center gap-3 border-b border-line px-4 py-3 md:px-8">
+              <button onClick={() => setListOpen(true)} aria-label="All conversations" className="-ml-1 rounded-full p-1.5 text-soft hover:bg-fill md:hidden"><ArrowLeft size={20} /></button>
+              {selected.is_dm ? <Avatar name={selected.name} size={30} /> : <Hash size={20} className="text-soft" aria-hidden />}
+              <h2 className="min-w-0 flex-1 truncate text-lg font-semibold text-ink">{selected.name}</h2>
               {!selected.is_dm && <ChannelMembersButton members={memberNames} />}
             </header>
             <MessageThread messages={messages} currentUserId={currentUserId} />
-            {typingUsers.length > 0 && (
-              <p className="px-4 pb-1 text-xs italic text-slate-500">
-                {typingUsers.join(", ")} {typingUsers.length === 1 ? "is" : "are"} typing...
-              </p>
-            )}
-            <MessageComposer onSend={send} onTyping={handleTyping} />
+            <p className="h-6 px-4 text-sm text-soft md:px-8" aria-live="polite">{typingUsers.length > 0 && `${typingUsers.join(", ")} ${typingUsers.length === 1 ? "is" : "are"} typing...`}</p>
+            <MessageComposer key={selected.id} to={selected.name} onSend={send} onTyping={handleTyping} />
           </>
         ) : (
-          <div className="flex flex-1 items-center justify-center text-sm text-slate-500">
-            {channels.length === 0 ? "No channels yet." : "Select a channel to start chatting."}
-          </div>
+          <p className="m-auto text-soft">{channels.length === 0 ? "No channels yet." : "Pick a conversation."}</p>
         )}
       </section>
+      {toast && <Toast kind="err">{toast}</Toast>}
     </div>
   );
 }

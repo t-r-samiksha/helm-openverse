@@ -1,14 +1,16 @@
 import { Check as CheckIcon, AlertTriangle, X, Minus, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import type { ItemChecks } from "../types";
+import { Said } from "../ui";
 
 type Status = "pass" | "warn" | "fail" | "none";
 type Row = { key: string; label: string; status: Status; detail: string; by: string };
 
-const LOOK: Record<Status, { icon: LucideIcon; color: string; word: string }> = {
-  pass: { icon: CheckIcon, color: "var(--success)", word: "Passed" },
-  warn: { icon: AlertTriangle, color: "var(--warning)", word: "Unsure" },
-  fail: { icon: X, color: "var(--danger)", word: "Failed" },
-  none: { icon: Minus, color: "var(--text-tertiary)", word: "Not run" },
+const LOOK: Record<Status, { icon: LucideIcon; tint: string; word: string }> = {
+  pass: { icon: CheckIcon, tint: "bg-ok-tint text-ok", word: "Passed" },
+  warn: { icon: AlertTriangle, tint: "bg-warn-tint text-warn", word: "Unsure" },
+  fail: { icon: X, tint: "bg-bad-tint text-bad", word: "Failed" },
+  none: { icon: Minus, tint: "bg-fill text-soft", word: "Not run" },
 };
 
 const SECOND_OPINION: Record<string, string> = {
@@ -58,88 +60,43 @@ function rowsFrom(checks: ItemChecks): Row[] {
   return rows;
 }
 
-/** Marks the words in the quote that prove the amount or deadline. */
-function Quote({ text, marks }: { text: string; marks: string[] }) {
-  const hit = marks
-    .filter(Boolean)
-    .map((m) => ({ m, at: text.toLowerCase().indexOf(m.toLowerCase()) }))
-    .filter((x) => x.at >= 0)
-    .sort((a, b) => a.at - b.at)[0];
-  if (!hit) return <>{text}</>;
-  const end = hit.at + hit.m.length;
-  return (
-    <>
-      {text.slice(0, hit.at)}
-      <mark className="rounded bg-blue-900 px-1 text-blue-300">{text.slice(hit.at, end)}</mark>
-      {text.slice(end)}
-    </>
-  );
-}
-
-/** "Why should I trust this?" — the quote, then every checker's verdict. */
-export default function ProofPanel({
-  quote,
-  speakerMoment,
-  meetingTitle,
-  deadline,
-  checks,
-  children,
-}: {
-  quote: string | null;
-  speakerMoment?: string | null;
-  meetingTitle?: string | null;
-  deadline?: string | null;
-  checks: ItemChecks | null | undefined;
-  children?: React.ReactNode;
+/** "Why should I trust this?": the exact words, then every check's answer. */
+export default function ProofPanel({ quote, speakerMoment, meeting, checks }: {
+  quote: string | null; speakerMoment?: string | null; meeting?: { id: string; title: string } | null; checks: ItemChecks | null | undefined;
 }) {
   const rows = checks ? rowsFrom(checks) : [];
   const passed = rows.filter((r) => r.status === "pass").length;
   return (
-    <section aria-label="Proof" className="mb-6 overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
-      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800 px-4 py-3">
-        <h2 className="font-display text-sm font-semibold text-white">Why trust this?</h2>
-        {rows.length > 0 && (
-          <span className="font-mono text-xs text-slate-400">
-            {passed} of {rows.length} checks passed
-          </span>
-        )}
-      </header>
+    <section aria-label="Proof">
       {quote && (
-        <div className="px-4 py-4">
-          <blockquote className="text-base leading-relaxed text-slate-100">
-            “<Quote text={quote} marks={[deadline ?? ""]} />”
-          </blockquote>
-          <p className="mt-2 text-xs text-slate-400">
-            Said in {meetingTitle || "the meeting"}
-            {speakerMoment ? ` at ${speakerMoment}` : ""}
-          </p>
-          {children}
+        <div className="rounded-2xl bg-panel p-5 md:p-6">
+          <h2 className="font-semibold text-ink">The exact words</h2>
+          <Said className="mt-3 block text-xl font-medium md:text-[1.4rem]">{quote}</Said>
+          {meeting && (
+            <p className="mt-4 text-sm text-soft">
+              Said in <Link href={`/meetings/${meeting.id}`} className="font-medium text-brand hover:underline">{meeting.title}</Link>{speakerMoment ? ` at ${speakerMoment}` : ""}
+            </p>
+          )}
         </div>
       )}
-      {rows.length > 0 ? (
-        <ul className="divide-y divide-slate-800 border-t border-slate-800">
-          {rows.map((r) => {
-            const { icon: Icon, color, word } = LOOK[r.status];
-            return (
-              <li key={r.key} className="flex items-start gap-3 px-4 py-2.5">
-                <Icon size={16} style={{ color }} className="mt-0.5 shrink-0" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm text-slate-200">
-                    <span className="font-medium">{r.label}</span>
-                    <span className="sr-only"> {word}.</span>
-                    <span className="text-slate-400"> · {r.detail}</span>
-                  </p>
-                </div>
-                <span className="shrink-0 text-xs text-slate-400">{r.by}</span>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <p className="border-t border-slate-800 px-4 py-3 text-sm text-slate-400">
-          This item was saved before Helm kept individual checks, so only its trust score is available.
-        </p>
-      )}
+      <div className="mt-8">
+        <h2 className="flex flex-wrap items-baseline justify-between gap-2 text-lg font-semibold text-ink">
+          Why trust this?{rows.length > 0 && <span className="text-sm font-normal text-soft">{passed === rows.length ? "All" : `${passed} of`} {rows.length} checks passed</span>}
+        </h2>
+        {rows.length > 0 ? (
+          <ul className="mt-2 divide-y divide-line">
+            {rows.map((r) => {
+              const { icon: Icon, tint, word } = LOOK[r.status];
+              return (
+                <li key={r.key} className="flex items-start gap-3.5 py-3">
+                  <span className={`mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full ${tint}`}><Icon size={14} strokeWidth={3} aria-hidden /></span>
+                  <p className="min-w-0 flex-1"><b className="font-semibold text-ink">{r.label}</b><span className="sr-only"> {word}.</span><span className="block text-sm text-soft">{r.detail}</span></p>
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="mt-2 text-soft">This was saved before Helm kept each check, so only the score is available.</p>}
+      </div>
     </section>
   );
 }

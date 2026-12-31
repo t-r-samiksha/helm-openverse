@@ -1,80 +1,60 @@
-import {
-  LayoutDashboard,
-  Upload,
-  ListTodo,
-  Gavel,
-  Mic,
-  MessageSquare,
-  Calendar,
-  Users,
-  BarChart3,
-  Search,
-  ShieldCheck,
-  MailCheck,
-  Settings,
-  Activity,
-  Swords,
-  Target,
-  type LucideIcon,
-} from "lucide-react";
+import { BarChart3, Calendar, Gavel, House, ListTodo, MailCheck, MessageSquare, Mic, Settings, ShieldCheck, Swords, Target, Users, type LucideIcon } from "lucide-react";
 
-export type NavItem = {
-  label: string;
-  href: string;
-  icon: LucideIcon;
-  /** Section this item belongs to (renders a quiet group label above the first). */
-  group: string;
-  /** Set on items that show an unread/pending count badge. */
-  badge?: "chat";
-};
+export type Badge = "chat" | "check" | "followups";
+export type NavItem = { label: string; href: string; icon: LucideIcon; badge?: Badge };
+export type NavGroup = { name?: string; items: NavItem[] };
 
-/**
- * Single source of truth for the sidebar navigation order and the topbar
- * breadcrumb labels. Grouped into Workspace · Insight · Proof · You.
- */
-export const NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard, group: "Workspace" },
-  { label: "Upload", href: "/upload", icon: Upload, group: "Workspace" },
-  { label: "Items", href: "/items", icon: ListTodo, group: "Workspace" },
-  { label: "Decisions", href: "/decisions", icon: Gavel, group: "Workspace" },
-  { label: "Meetings", href: "/meetings", icon: Mic, group: "Workspace" },
-  { label: "Chat", href: "/chat", icon: MessageSquare, badge: "chat", group: "Workspace" },
-  { label: "Calendar", href: "/calendar", icon: Calendar, group: "Workspace" },
-  { label: "Team", href: "/team", icon: Users, group: "Insight" },
-  { label: "Reports", href: "/reports", icon: BarChart3, group: "Insight" },
-  { label: "Search", href: "/search", icon: Search, group: "Insight" },
-  { label: "Review Queue", href: "/review", icon: ShieldCheck, group: "Insight" },
-  { label: "Approval Queue", href: "/followups", icon: MailCheck, group: "Insight" },
-  { label: "Observability", href: "/observability", icon: Activity, group: "Insight" },
-  { label: "Try to fool Helm", href: "/challenge", icon: Swords, group: "Proof" },
-  { label: "Scorecard", href: "/scorecard", icon: Target, group: "Proof" },
-  { label: "Settings", href: "/settings", icon: Settings, group: "You" },
+const CHAT: NavItem = { label: "Chat", href: "/chat", icon: MessageSquare, badge: "chat" };
+const PROOF: NavGroup = { name: "See for yourself", items: [
+  { label: "Try to fool Helm", href: "/challenge", icon: Swords },
+  { label: "Scorecard", href: "/scorecard", icon: Target },
+] };
+
+/** The side menu for team leads. */
+export const LEAD_NAV: NavGroup[] = [
+  { items: [
+    { label: "Home", href: "/", icon: House },
+    { label: "Tasks", href: "/items", icon: ListTodo },
+    { label: "Meetings", href: "/meetings", icon: Mic },
+    { label: "Decisions", href: "/decisions", icon: Gavel },
+    { label: "Calendar", href: "/calendar", icon: Calendar },
+    CHAT,
+  ] },
+  { name: "Waiting for you", items: [
+    { label: "To check", href: "/review", icon: ShieldCheck, badge: "check" },
+    { label: "Follow-ups", href: "/followups", icon: MailCheck, badge: "followups" },
+  ] },
+  { name: "Your team", items: [
+    { label: "People", href: "/team", icon: Users },
+    { label: "Reports", href: "/reports", icon: BarChart3 },
+  ] },
+  PROOF,
 ];
 
-/** Simplified nav for employees/ICs — personal work only, no org-wide tools. */
-export const EMPLOYEE_NAV_ITEMS: NavItem[] = [
-  { label: "Dashboard", href: "/", icon: LayoutDashboard, group: "Workspace" },
-  { label: "My Tasks", href: "/items", icon: ListTodo, group: "Workspace" },
-  { label: "Meetings", href: "/meetings", icon: Mic, group: "Workspace" },
-  { label: "Chat", href: "/chat", icon: MessageSquare, badge: "chat", group: "Workspace" },
-  { label: "Calendar", href: "/calendar", icon: Calendar, group: "Workspace" },
-  { label: "Search", href: "/search", icon: Search, group: "Workspace" },
-  { label: "Try to fool Helm", href: "/challenge", icon: Swords, group: "Proof" },
-  { label: "Scorecard", href: "/scorecard", icon: Target, group: "Proof" },
-  { label: "Settings", href: "/settings", icon: Settings, group: "You" },
+/** Members see their own work, not the team's queues. */
+export const MEMBER_NAV: NavGroup[] = [
+  { items: [
+    { label: "Home", href: "/", icon: House },
+    { label: "My tasks", href: "/items", icon: ListTodo },
+    { label: "Meetings", href: "/meetings", icon: Mic },
+    { label: "Decisions", href: "/decisions", icon: Gavel },
+    { label: "Calendar", href: "/calendar", icon: Calendar },
+    CHAT,
+  ] },
+  PROOF,
 ];
 
-/** True when `pathname` belongs to the given nav `href`. */
+export const SETTINGS: NavItem = { label: "Settings", href: "/settings", icon: Settings };
+
+const TITLES: [string, string][] = [
+  ["/upload", "Add a meeting"], ["/search", "Ask"], ["/settings/integrations", "Integrations"], ["/rooms", "Meeting room"], ["/observability", "System activity"], ["/workspace", "Project brief"],
+  ...[...LEAD_NAV.flatMap((g) => g.items), SETTINGS].map((i): [string, string] => [i.href, i.label]),
+];
+
 export function isActive(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
-  return pathname === href || pathname.startsWith(href + "/");
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
-
-/** Human-readable label for the current path (used by the breadcrumb). */
+/** The browser tab's name for a page. */
 export function labelForPath(pathname: string): string {
-  // Longest matching href wins so /meetings/[id] resolves to "Meetings".
-  const match = [...NAV_ITEMS]
-    .sort((a, b) => b.href.length - a.href.length)
-    .find((item) => isActive(pathname, item.href));
-  return match?.label ?? "Helm";
+  return TITLES.filter(([href]) => isActive(pathname, href)).sort((a, b) => b[0].length - a[0].length)[0]?.[1] ?? "Helm";
 }

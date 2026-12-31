@@ -94,8 +94,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // Protected pages: wait for the auth check, then guard.
   if (!authChecked) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-950 text-slate-400">
-        Loading Helm…
+      <div className="flex min-h-screen items-center justify-center bg-page text-soft">
+        Opening Helm...
       </div>
     );
   }
@@ -104,16 +104,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   if (!authed) {
     // Redirect is in-flight; render nothing to avoid a flash of content.
-    return <div className="min-h-screen bg-slate-950" />;
+    return <div className="min-h-screen bg-page" />;
   }
 
   if (readyFor !== userId) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-950 text-slate-400" role="status">
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-page text-soft" role="status">
         {failed ? (
           <>
             Could not open your workspace. Check your connection.
-            <button onClick={() => window.location.reload()} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white">Try again</button>
+            <button onClick={() => window.location.reload()} className="rounded-lg bg-brand px-4 py-2 text-sm font-medium text-paper">Try again</button>
           </>
         ) : "Opening your workspace..."}
       </div>
@@ -121,7 +121,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div key={userId} className="flex h-screen overflow-hidden bg-slate-950 text-slate-100">
+    <div key={userId} className="flex h-dvh overflow-hidden bg-page text-ink">
       <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar onMenu={() => setSidebarOpen(true)} />

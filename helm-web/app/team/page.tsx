@@ -3,15 +3,15 @@
 import { useManagerGuard } from "../lib/useRole";
 
 import { useEffect, useState } from "react";
-import { Users } from "lucide-react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import type { Item } from "../components/types";
-import TeamStatusTable from "../components/team/TeamStatusTable";
-import type { TeamRow } from "../components/team/ReporteeRow";
+import { Avatar, btn, daysTo, Due, Empty, isLate, Loading, Page, Problem } from "../components/ui";
 
 type User = { id: string; name: string; email: string; role: string; manager_id: string | null };
 
-const EMPTY_COUNTS = { open: 0, in_progress: 0, at_risk: 0, blocked: 0, done: 0 };
+type TeamRow = { id: string; name: string; role: string; items: Item[] };
+const ROLE: Record<string, string> = { vp: "Head", manager: "Manager", employee: "Team member" };
 
 /** Collect all users downstream of `rootId` via manager_id (VP view). */
 function downstream(rootId: string, users: User[]): User[] {
@@ -37,7 +37,6 @@ function downstream(rootId: string, users: User[]): User[] {
 export default function TeamPage() {
   useManagerGuard();
   const [rows, setRows] = useState<TeamRow[] | null>(null);
-  const [scopeLabel, setScopeLabel] = useState<string>("");
   const [error, setError] = useState<string | null>(null);
 
   async function load() {
@@ -61,20 +60,14 @@ export default function TeamPage() {
 
     // Decide which members to show based on the viewer's role.
     let visible: User[] = [];
-    let label = "";
     if (me?.role === "vp") {
       visible = downstream(me.id, users);
-      label = "VP view — your full org, aggregated downstream.";
     } else if (me?.role === "manager") {
       visible = users.filter((u) => u.manager_id === me.id);
-      label = "Manager view — your direct reports.";
     }
     // Fallback: no hierarchy configured (common in demo data) → show everyone.
     if (visible.length === 0) {
       visible = users;
-      label = me
-        ? "No direct reports found — showing all team members."
-        : "Showing all team members.";
     }
 
     // Group items by owner name and build rows.
@@ -87,16 +80,10 @@ export default function TeamPage() {
     }
 
     const built: TeamRow[] = visible.map((u) => {
-      const owned = byOwner.get(u.name) ?? [];
-      const counts = { ...EMPTY_COUNTS };
-      for (const it of owned) {
-        if (it.status in counts) counts[it.status as keyof typeof counts]++;
-      }
-      return { id: u.id, name: u.name, role: u.role, counts, items: owned };
+      return { id: u.id, name: u.name, role: u.role, items: byOwner.get(u.name) ?? [] };
     });
 
     setError(null);
-    setScopeLabel(label);
     setRows(built);
   }
 
@@ -105,35 +92,65 @@ export default function TeamPage() {
     load();
   }, []);
 
+  const busyRows = (rows ?? []).filter((r) => r.items.length > 0).sort((a, b) => trouble(b) - trouble(a));
+  const free = (rows ?? []).filter((r) => r.items.length === 0);
+
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 md:px-6">
-      <div className="mb-6">
-        <h1 className="text-xl font-semibold text-white">Team status</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          {scopeLabel || "Action items by team member. Click a row to expand."}
-        </p>
+    <Page title="People" intro="What each person has promised, and who could use a hand.">
+      {error ? <Problem retry={load}>Could not load your team.</Problem> : rows === null ? <Loading /> : rows.length === 0 ? (
+        <Empty title="Nobody here yet" action={<Link href="/settings" className={btn.primary}>Invite your team</Link>}>Share your invite link and people will show up here.</Empty>
+      ) : (
+        <>
+          <ul className="space-y-4">{busyRows.map((r) => <Person key={r.id} row={r} />)}</ul>
+          {free.length > 0 && (
+            <section className="mt-10">
+              <h2 className="text-lg font-semibold text-ink">Nothing on their plate</h2>
+              <ul className="mt-3 flex flex-wrap gap-2">
+                {free.map((r) => <li key={r.id} className="inline-flex items-center gap-2 rounded-full bg-panel py-1.5 pr-4 pl-1.5 text-sm text-ink"><Avatar name={r.name} />{r.name}</li>)}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
+    </Page>
+  );
+}
+
+const isStuck = (i: Item) => i.status === "blocked" || i.status === "at_risk";
+const trouble = (r: TeamRow) => r.items.filter((i) => isLate(i)).length * 100 + r.items.filter(isStuck).length * 10 + r.items.filter((i) => i.status !== "done").length;
+
+function Person({ row }: { row: TeamRow }) {
+  const [all, setAll] = useState(false);
+  const open = row.items.filter((i) => i.status !== "done").sort((a, b) => (a.deadline_iso ? daysTo(a.deadline_iso) : 999) - (b.deadline_iso ? daysTo(b.deadline_iso) : 999));
+  const done = row.items.length - open.length;
+  const late = open.filter((i) => isLate(i)).length;
+  const stuck = open.filter((i) => isStuck(i) && !isLate(i)).length;
+  const words = [late && `${late} late`, stuck && `${stuck} stuck`, open.length - late - stuck && `${open.length - late - stuck} on track`, done && `${done} done`].filter(Boolean).join(", ");
+  const shown = all ? open : open.slice(0, 4);
+  return (
+    <li className="grid gap-x-8 gap-y-4 rounded-2xl border border-line p-5 md:grid-cols-[14rem_1fr] md:p-6">
+      <div className="flex items-start gap-3">
+        <Avatar name={row.name} size={44} />
+        <div className="min-w-0">
+          <h2 className="truncate text-lg leading-tight font-semibold text-ink">{row.name}</h2>
+          <p className="text-sm text-soft">{ROLE[row.role] ?? row.role}</p>
+          <p className={`mt-2 text-sm font-medium ${late ? "text-bad" : stuck ? "text-warn" : "text-ok"}`}>{words}</p>
+        </div>
       </div>
-
-      {rows === null && !error && <div className="h-48 animate-pulse rounded-2xl bg-slate-900" />}
-
-      {error && (
-        <div className="rounded-xl border border-red-800 bg-red-950 p-4 text-sm text-red-300">
-          Failed to load team: {error}
-          <button onClick={load} className="ml-3 rounded bg-red-800 px-3 py-1 text-red-100 hover:bg-red-700">
-            Retry
-          </button>
-        </div>
-      )}
-
-      {rows && rows.length === 0 && !error && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 py-16 text-center">
-          <Users className="mx-auto mb-3 text-slate-600" size={40} />
-          <p className="font-medium text-slate-300">No team members yet</p>
-          <p className="mt-1 text-sm text-slate-500">Add users (with roles) to populate this view.</p>
-        </div>
-      )}
-
-      {rows && rows.length > 0 && <TeamStatusTable rows={rows} />}
-    </div>
+      <div>
+        {open.length === 0 && <p className="text-soft">Everything they promised is finished.</p>}
+        <ul className="divide-y divide-line">
+          {shown.map((i) => (
+            <li key={i.id}>
+              <Link href={`/items/${i.id}`} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-0.5 py-2.5 text-ink hover:text-brand">
+                <span className="min-w-0 flex-1 basis-64">{i.text}</span>
+                <span className="text-sm text-soft">{isStuck(i) && !isLate(i) ? <span className="font-medium text-warn">{i.status === "blocked" ? "Stuck" : "At risk"}</span> : <Due item={i} />}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        {open.length > 4 && <button onClick={() => setAll(!all)} className="mt-2 text-sm font-semibold text-brand hover:underline">{all ? "Show fewer" : `Show all ${open.length}`}</button>}
+      </div>
+    </li>
   );
 }

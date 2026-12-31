@@ -4,15 +4,12 @@ import { apiFetch } from "@/app/lib/apiFetch";
 import { useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { PROJECT_ID } from "../../lib/project";
+import { btn } from "../ui";
 
 type Reminder = { id: string; message: string; remind_at: string; sent?: boolean };
 
-/**
- * Shows the count of upcoming (unsent, future) reminders for the current user
- * and lists them in a dropdown. Reads the `reminders` table; degrades to 0 if
- * the table isn't there yet. `refreshKey` re-fetches when a reminder is added.
- */
-export default function ReminderBell({ refreshKey = 0 }: { refreshKey?: number }) {
+/** Your own reminders that are still to come, and a way to add one. */
+export default function ReminderBell({ refreshKey = 0, onNew }: { refreshKey?: number; onNew: () => void }) {
   const [open, setOpen] = useState(false);
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const ref = useRef<HTMLDivElement>(null);
@@ -49,34 +46,22 @@ export default function ReminderBell({ refreshKey = 0 }: { refreshKey?: number }
 
   return (
     <div className="relative" ref={ref}>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="relative rounded-lg border border-slate-700 p-2 text-slate-300 hover:bg-slate-800"
-        aria-label="Upcoming reminders"
-      >
-        <Bell size={18} />
-        {reminders.length > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-blue-500 px-1 text-[10px] font-semibold text-white">
-            {reminders.length}
-          </span>
-        )}
+      <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className={btn.second}>
+        <Bell size={17} aria-hidden />Reminders{reminders.length > 0 && ` (${reminders.length})`}
       </button>
-
       {open && (
-        <div className="absolute right-0 z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-xl">
-          <div className="border-b border-slate-800 px-4 py-2.5 text-sm font-medium text-slate-200">Upcoming reminders</div>
-          {reminders.length === 0 ? (
-            <p className="px-4 py-6 text-center text-sm text-slate-500">No upcoming reminders.</p>
-          ) : (
-            <ul className="max-h-72 overflow-y-auto">
+        <div className="absolute left-0 z-50 mt-2 w-80 overflow-hidden rounded-2xl border border-line bg-page shadow-xl md:right-0 md:left-auto">
+          {reminders.length === 0 ? <p className="px-5 py-5 text-sm text-soft">No reminders set.</p> : (
+            <ul className="max-h-72 divide-y divide-line overflow-y-auto">
               {reminders.map((r) => (
-                <li key={r.id} className="border-b border-slate-800 px-4 py-3 last:border-0">
-                  <p className="text-sm text-slate-200">{r.message}</p>
-                  <p className="mt-0.5 text-xs text-slate-500">{new Date(r.remind_at).toLocaleString()}</p>
+                <li key={r.id} className="px-5 py-3">
+                  <p className="text-sm font-medium text-ink">{r.message}</p>
+                  <p className="text-sm text-soft">{new Date(r.remind_at).toLocaleString("en-IN", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}</p>
                 </li>
               ))}
             </ul>
           )}
+          <button onClick={() => { setOpen(false); onNew(); }} className="w-full border-t border-line px-5 py-3 text-left text-sm font-semibold text-brand hover:bg-fill">Remind me about a task</button>
         </div>
       )}
     </div>

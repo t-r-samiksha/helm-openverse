@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Check } from "lucide-react";
+import { Check } from "lucide-react";
+import { btn, field, Page, Problem } from "@/app/components/ui";
 import { apiFetch } from "@/app/lib/apiFetch";
 import { useWorkspace } from "@/app/lib/project";
 import { INTEGRATIONS } from "@/app/components/landing/content";
@@ -38,8 +39,6 @@ const FORMS: Record<string, { fields: FieldDef[]; guide: string }> = {
   Slack: { guide: "slack", fields: [{ name: "secret", label: "Webhook address", placeholder: "https://hooks.slack.com/services/...", secret: true }] },
   "Microsoft Teams": { guide: "teams", fields: [{ name: "secret", label: "Webhook address", placeholder: "Paste the address from Teams", secret: true }] },
 };
-
-const input = "mt-1 block w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500";
 
 export default function IntegrationsPage() {
   const demo = useWorkspace()?.isDemo ?? false;
@@ -95,54 +94,51 @@ export default function IntegrationsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
-      <Link href="/settings" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200"><ArrowLeft size={16} /> Settings</Link>
-      <h1 className="mb-1 text-xl font-semibold text-white">Integrations</h1>
-      <p className="mb-6 text-sm text-slate-400">Send checked tasks to your tracker, and get reminders and weekly reports in your team chat.</p>
-      {demo && <p className="mb-4 rounded-lg bg-blue-950 px-4 py-3 text-sm text-blue-200">This is the shared demo, so connecting is turned off here. Create a free account to connect your own tools.</p>}
-      {loadError && <p role="alert" className="mb-4 text-sm text-red-300">{loadError}</p>}
+    <Page title="Connected tools" back={{ href: "/settings", label: "Settings" }} intro="Send checked tasks to your tracker, and get reminders and weekly reports in your team chat.">
+      {demo && <p className="mb-5 rounded-xl bg-brand-tint px-4 py-3 text-sm text-ink">This is the shared demo, so connecting is turned off here. Create a free account to connect your own tools.</p>}
+      {loadError && <div className="mb-5"><Problem>{loadError}</Problem></div>}
 
-      <ul className="divide-y divide-slate-800 rounded-2xl border border-slate-800 bg-slate-900">
+      <ul className="divide-y divide-line border-y border-line">
         {INTEGRATIONS.map(({ name, does, color }) => {
           const on = saved?.find((i) => i.tool === name);
           const form = FORMS[name];
           return (
-            <li key={name} className="p-4">
+            <li key={name} className="py-5">
               <div className="flex flex-wrap items-center gap-4">
-                <svg viewBox="0 0 24 24" width="24" height="24" fill={color} aria-hidden><path d={LOGOS[name]} /></svg>
+                <svg viewBox="0 0 24 24" width="28" height="28" fill={color} aria-hidden><path d={LOGOS[name]} /></svg>
                 <div className="min-w-0 flex-1">
-                  <p className="font-medium text-white">{name}</p>
-                  <p className="text-sm text-slate-400">{on ? <span className="inline-flex items-center gap-1 text-emerald-300"><Check size={14} /> Connected{on.settings.label && on.settings.label !== "Channel connected" ? ` to ${on.settings.label}` : ""}</span> : does}</p>
+                  <p className="text-lg font-semibold text-ink">{name}</p>
+                  <p className="text-soft">{on ? <span className="inline-flex items-center gap-1 text-ok"><Check size={14} /> Connected{on.settings.label && on.settings.label !== "Channel connected" ? ` to ${on.settings.label}` : ""}</span> : does}</p>
                 </div>
                 {on ? (
-                  <button onClick={() => disconnect(on)} className="rounded-lg px-3 py-1.5 text-sm text-red-300 hover:bg-red-950">Disconnect</button>
+                  <button onClick={() => disconnect(on)} className={btn.danger}>Disconnect</button>
                 ) : (
-                  <button onClick={() => start(name)} disabled={demo || saved === null || !!loadError} aria-expanded={open === name} className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50">
+                  <button onClick={() => start(name)} disabled={demo || saved === null || !!loadError} aria-expanded={open === name} className={btn.second}>
                     {open === name ? "Cancel" : "Connect"}
                   </button>
                 )}
               </div>
               {open === name && !on && (
-                <form onSubmit={(e) => connect(e, name)} className="mt-4 grid gap-3 border-t border-slate-800 pt-4 sm:grid-cols-2">
+                <form onSubmit={(e) => connect(e, name)} className="mt-5 grid gap-4 rounded-2xl bg-panel p-5 sm:grid-cols-2">
                   {form.fields.map((f) => (
-                    <label key={f.name} className="text-sm text-slate-300">
+                    <label key={f.name} className="text-sm font-medium text-ink">
                       {f.label}
-                      <input required type={f.secret ? "password" : "text"} autoComplete="off" value={values[f.name] ?? ""} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} placeholder={f.placeholder} className={input} />
-                      {f.help && <span className="mt-1 block text-xs text-slate-400">{f.help}</span>}
+                      <input required type={f.secret ? "password" : "text"} autoComplete="off" value={values[f.name] ?? ""} onChange={(e) => setValues({ ...values, [f.name]: e.target.value })} placeholder={f.placeholder} className={`${field} mt-1.5`} />
+                      {f.help && <span className="mt-1 block font-normal text-soft">{f.help}</span>}
                     </label>
                   ))}
                   <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
-                    <button disabled={busy} className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-50">{busy ? "Checking..." : `Connect ${name}`}</button>
-                    <Link href={`/docs/integrations#${form.guide}`} target="_blank" className="text-sm text-blue-400 hover:underline">Where do I find these?</Link>
+                    <button disabled={busy} className={btn.primary}>{busy ? "Checking..." : `Connect ${name}`}</button>
+                    <Link href={`/docs/integrations#${form.guide}`} target="_blank" className="text-sm font-semibold text-brand hover:underline">Where do I find these?</Link>
                   </div>
-                  {error && <p role="alert" className="text-sm text-red-300 sm:col-span-2">{error}</p>}
+                  {error && <p role="alert" className="text-sm text-bad sm:col-span-2">{error}</p>}
                 </form>
               )}
             </li>
           );
         })}
       </ul>
-      <p className="mt-4 text-sm text-slate-400">Keys are encrypted before they are stored and are never shown again.</p>
-    </div>
+      <p className="mt-4 text-sm text-soft">Keys are encrypted before they are stored and are never shown again.</p>
+    </Page>
   );
 }

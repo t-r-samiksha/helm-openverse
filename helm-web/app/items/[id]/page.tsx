@@ -1,449 +1,178 @@
 "use client";
-import { apiFetch } from "@/app/lib/apiFetch";
 
-import { useEffect, useState } from "react";
-import { LANGUAGES } from "@/lib/language";
-import { useParams } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { useParams } from "next/navigation";
+import { Check, Pencil, Send } from "lucide-react";
+import { apiFetch } from "@/app/lib/apiFetch";
+import { LANGUAGES } from "@/lib/language";
 import { supabase } from "@/lib/supabase";
-import type { Item, ItemStatus } from "../../components/types";
-import { KANBAN_COLUMNS } from "../../components/types";
-import StatusPill from "../../components/StatusPill";
-import TrustScoreBadge from "../../components/TrustScoreBadge";
-import DependencyChips from "../../components/items/DependencyChips";
 import SendTask from "../../components/items/SendTask";
 import ProofPanel from "../../components/proof/ProofPanel";
+import StatusPill from "../../components/StatusPill";
+import { KANBAN_COLUMNS, type Item, type ItemStatus } from "../../components/types";
+import { Avatar, btn, Dialog, Due, Empty, field, isLate, Loading, niceDate, Page, Problem, Toast, Who } from "../../components/ui";
 import { useRole } from "../../lib/useRole";
 
-type LinkedItem = { id: string; text: string; status: string };
+type Linked = { id: string; text: string; status: string; owner: string | null };
+const LINK = "id, text, status, owner";
 
-export default function ItemDetailPage() {
-  const params = useParams();
-  const itemId = params.id as string;
-  const { isManager } = useRole();
-
-  const [item, setItem] = useState<Item | null>(null);
-  const [meetingTitle, setMeetingTitle] = useState<string | null>(null);
-  const [linked, setLinked] = useState<LinkedItem[]>([]);
-  const [supersedes, setSupersedes] = useState<LinkedItem | null>(null);
-  const [contradiction, setContradiction] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-
-  // Inline edit form state.
+/** One task or decision: the words behind it, the checks it passed, and what to do next. */
+export default function ItemPage() {
+  const id = useParams().id as string;
+  const { name, isManager } = useRole();
+  const [item, setItem] = useState<Item | null | undefined>();
+  const [meeting, setMeeting] = useState<{ id: string; title: string } | null>(null);
+  const [needs, setNeeds] = useState<Linked[]>([]);
+  const [holds, setHolds] = useState<Linked[]>([]);
+  const [older, setOlder] = useState<Linked | null>(null);
+  const [change, setChange] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ text: "", owner: "", deadline_raw: "", status: "open" as ItemStatus });
-  const [saving, setSaving] = useState(false);
-  const [drafting, setDrafting] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [problem, setProblem] = useState("");
   const [language, setLanguage] = useState("");
-  const [draftResult, setDraftResult] = useState<
-    { kind: "success"; owner: string; draft: string } | { kind: "error"; message: string } | null
-  >(null);
+  const [draft, setDraft] = useState<{ to: string; text: string } | null>(null);
+  const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const say = (kind: "ok" | "err", text: string) => { setToast({ kind, text }); setTimeout(() => setToast(null), 5000); };
 
-  async function load() {
-    const { data, error } = await supabase.from("items").select("*").eq("id", itemId).single();
-    if (error || !data) {
-      setNotFound(true);
-      setLoading(false);
-      return;
-    }
-    const it = data as Item;
-    setItem(it);
-    setForm({
-      text: it.text,
-      owner: it.owner ?? "",
-      deadline_raw: it.deadline_raw ?? "",
-      status: it.status,
-    });
-
-    // Fetch related data in parallel.
-    const [meetingRes, depsRes, supRes, contraRes] = await Promise.all([
-      supabase.from("meetings").select("title").eq("id", it.meeting_id).single(),
-      it.depends_on && it.depends_on.length > 0
-        ? supabase.from("items").select("id, text, status").in("id", it.depends_on)
-        : Promise.resolve({ data: [] as LinkedItem[] }),
-      it.supersedes_id
-        ? supabase.from("items").select("id, text, status").eq("id", it.supersedes_id).single()
-        : Promise.resolve({ data: null }),
-      supabase
-        .from("contradictions")
-        .select("*")
-        .or(`item_a_id.eq.${it.id},item_b_id.eq.${it.id}`)
-        .limit(1),
+  const load = useCallback(async () => {
+    const { data } = await supabase.from("items").select("*").eq("id", id).maybeSingle();
+    const it = data as Item | null;
+    if (!it) return setItem(null);
+    const none = Promise.resolve({ data: null });
+    const [m, dep, blocks, old, con] = await Promise.all([
+      supabase.from("meetings").select("id, title").eq("id", it.meeting_id).maybeSingle(),
+      it.depends_on?.length ? supabase.from("items").select(LINK).in("id", it.depends_on) : none,
+      supabase.from("items").select(LINK).contains("depends_on", [it.id]),
+      it.supersedes_id ? supabase.from("items").select(LINK).eq("id", it.supersedes_id).maybeSingle() : none,
+      supabase.from("contradictions").select("*").or(`item_a_id.eq.${it.id},item_b_id.eq.${it.id}`).limit(1),
     ]);
-
-    setMeetingTitle((meetingRes.data as { title: string } | null)?.title ?? null);
-    setLinked((depsRes.data as LinkedItem[]) ?? []);
-    setSupersedes((supRes.data as LinkedItem | null) ?? null);
-    const c = (contraRes.data as { description?: string; explanation?: string }[] | null)?.[0];
-    setContradiction(c ? c.description ?? c.explanation ?? "Contradiction detected" : null);
-    setLoading(false);
-  }
-
+    setMeeting(m.data);
+    setNeeds((dep.data as Linked[] | null) ?? []);
+    setHolds((blocks.data as Linked[] | null) ?? []);
+    setOlder(old.data as Linked | null);
+    const c = (con.data as { description?: string; explanation?: string }[] | null)?.[0];
+    setChange(c ? c.description ?? c.explanation ?? "Another decision does not agree with this one." : null);
+    setItem(it);
+  }, [id]);
   useEffect(() => {
-    // Initial data fetch on mount is a legitimate effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemId]);
+  }, [load]);
 
-  async function save() {
-    if (!item) return;
-    setSaving(true);
-    const patch = {
-      text: form.text.trim(),
-      owner: form.owner.trim() || null,
-      deadline_raw: form.deadline_raw.trim() || null,
-      status: form.status,
-    };
+  if (item === undefined) return <Page title=""><Loading /></Page>;
+  const isTask = item?.type === "action_item";
+  const back = isTask || !item ? { href: "/items", label: "Tasks" } : { href: "/decisions", label: "Decisions" };
+  if (!item) return <Page title="Not found" back={back}><Empty title="This task is not in your workspace" /></Page>;
+
+  function edit() {
+    setForm({ text: item!.text, owner: item!.owner ?? "", deadline_raw: item!.deadline_raw ?? "", status: item!.status });
+    setProblem("");
+    setEditing(true);
+  }
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy("save");
     try {
-      const res = await apiFetch(`/api/items/${item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(patch),
-      });
+      const res = await apiFetch(`/api/items/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: form.text.trim(), owner: form.owner.trim() || null, deadline_raw: form.deadline_raw.trim() || null, status: form.status }) });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Could not save");
-      setItem({ ...item, ...patch, deadline_iso: data.item?.deadline_iso ?? null });
+      if (!res.ok) throw new Error(data.error);
       setEditing(false);
+      say("ok", "Saved.");
+      load();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not save");
+      setProblem(err instanceof Error && err.message ? err.message : "Could not save. Please try again.");
     } finally {
-      setSaving(false);
+      setBusy("");
     }
   }
-
-  async function markDone() {
-    if (!item) return;
-    const res = await apiFetch(`/api/items/${item.id}/complete`, { method: "POST" });
-    if (!res.ok) return;
-    setItem({ ...item, status: "done" });
-    setForm((f) => ({ ...f, status: "done" }));
+  async function done() {
+    setBusy("done");
+    const res = await apiFetch(`/api/items/${id}/complete`, { method: "POST" }).catch(() => null);
+    setBusy("");
+    if (!res?.ok) return say("err", "That was not saved. Please try again.");
+    const freed: Linked[] = (await res.json()).released ?? [];
+    say("ok", freed.length ? `Done. This freed up: ${freed.map((f) => f.text).join(" ")}` : "Marked as done.");
+    load();
   }
-
-  async function draftFollowup() {
-    if (!item) return;
-    setDrafting(true);
+  async function write() {
+    setBusy("draft");
     try {
-      const res = await apiFetch("/api/followup/draft", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ item_id: item.id, language: language || undefined }),
-      });
+      const res = await apiFetch("/api/followup/draft", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item_id: id, language: language || undefined }) });
       const data = await res.json();
-      if (data.escalation_id) {
-        setDraftResult({ kind: "success", owner: data.owner, draft: data.draft });
-      } else {
-        setDraftResult({ kind: "error", message: data.error || "unknown error" });
-      }
+      if (!data.escalation_id) throw new Error(data.error);
+      setDraft({ to: data.owner ?? item!.owner ?? "the owner", text: data.draft ?? data.message ?? "" });
     } catch (err) {
-      console.error(err);
+      say("err", err instanceof Error && err.message ? err.message : "Could not write the message. Please try again.");
     } finally {
-      setDrafting(false);
+      setBusy("");
     }
   }
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
-        <div className="h-6 w-32 animate-pulse rounded bg-slate-800" />
-        <div className="mt-4 h-40 animate-pulse rounded-xl bg-slate-900" />
-      </div>
-    );
-  }
-
-  if (notFound || !item) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 py-16 text-center md:px-6">
-        <p className="text-slate-300">Item not found.</p>
-        <Link href="/items" className="mt-3 inline-block text-sm text-blue-400 hover:underline">
-          ← Back to items
-        </Link>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
-      {draftResult && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 px-4"
-          onClick={() => setDraftResult(null)}
-        >
-          <div
-            className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {draftResult.kind === "success" ? (
-              <>
-                <p className="mb-3 text-sm font-semibold text-white">
-                  ✉️ Follow-up drafted for {draftResult.owner}
-                </p>
-                <blockquote className="mb-4 rounded-lg border-l-2 border-indigo-400 bg-slate-950/60 p-4 text-sm italic leading-relaxed text-slate-200">
-                  {draftResult.draft}
-                </blockquote>
-                <div className="flex items-center gap-3">
-                  <Link
-                    href="/followups"
-                    className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-500"
-                  >
-                    Go to Approval Queue
-                  </Link>
-                  <button
-                    onClick={() => setDraftResult(null)}
-                    className="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700"
-                  >
-                    Close
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="mb-3 text-sm font-semibold text-red-300">Failed to draft follow-up</p>
-                <p className="mb-4 text-sm text-slate-300">{draftResult.message}</p>
-                <button
-                  onClick={() => setDraftResult(null)}
-                  className="rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-300 hover:bg-slate-700"
-                >
-                  Close
-                </button>
-              </>
-            )}
-          </div>
-        </div>
-      )}
-
-      <Link
-        href="/items"
-        className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200"
-      >
-        <ArrowLeft size={16} /> Back to items
-      </Link>
-
-      {contradiction && (
-        <div className="mb-4 rounded-xl border border-amber-800 bg-amber-950 px-4 py-3">
-          <p className="text-sm font-medium text-amber-200">⚠️ Contradiction</p>
-          <p className="mt-1 text-sm text-amber-300">{contradiction}</p>
-        </div>
-      )}
-
-      <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-        {/* Header row */}
-        <div className="mb-4 flex items-center gap-2">
-          <span className="rounded-full bg-slate-800 px-2.5 py-0.5 text-xs font-medium text-slate-300">
-            {item.type === "decision" ? "📌 decision" : "📋 action item"}
-          </span>
-          <StatusPill status={item.status} />
-        </div>
-
-        {/* Text */}
-        {editing ? (
-          <textarea
-            value={form.text}
-            onChange={(e) => setForm({ ...form, text: e.target.value })}
-            rows={3}
-            className="mb-4 w-full rounded-lg border border-blue-600 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        ) : (
-          <p className="mb-4 text-lg leading-relaxed text-white">{item.text}</p>
-        )}
-
-        {/* Trust bar */}
-        <TrustScoreBadge score={item.trust_score} showBar className="mb-5" />
-
-        <ProofPanel
-          quote={item.source_quote}
-          meetingTitle={meetingTitle}
-          speakerMoment={
-            typeof item.source_timestamp === "number"
-              ? `${Math.floor(item.source_timestamp / 60)}:${String(Math.floor(item.source_timestamp % 60)).padStart(2, "0")}`
-              : null
-          }
-          deadline={item.deadline_raw}
-          checks={item.enkrypt_checks}
-        >
-          {meetingTitle && (
-            <Link
-              href={`/meetings/${item.meeting_id}`}
-              className="mt-2 inline-block text-xs text-blue-400 hover:underline"
-            >
-              Read the full transcript →
-            </Link>
-          )}
-        </ProofPanel>
-
-        {/* Owner / deadline / status (editable) */}
-        <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label="Owner">
-            {editing ? (
-              <input
-                value={form.owner}
-                onChange={(e) => setForm({ ...form, owner: e.target.value })}
-                placeholder="unassigned"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            ) : (
-              <span className="text-sm text-slate-200">{item.owner || "unassigned"}</span>
-            )}
-          </Field>
-          <Field label="Deadline">
-            {editing ? (
-              <input
-                value={form.deadline_raw}
-                onChange={(e) => setForm({ ...form, deadline_raw: e.target.value })}
-                placeholder="none"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            ) : (
-              <span className="text-sm text-slate-200">
-                {item.deadline_raw || "none"}
-                {item.deadline_iso && (
-                  <span className="block text-xs text-slate-400">
-                    {new Date(item.deadline_iso + "T00:00:00").toLocaleDateString("en-IN", {
-                      weekday: "short", day: "numeric", month: "short", year: "numeric",
-                    })}
-                  </span>
-                )}
-              </span>
-            )}
-          </Field>
-          <Field label="Status">
-            {editing ? (
-              <select
-                value={form.status}
-                onChange={(e) => setForm({ ...form, status: e.target.value as ItemStatus })}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {KANBAN_COLUMNS.map((c) => (
-                  <option key={c.status} value={c.status}>
-                    {c.label}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <StatusPill status={item.status} />
-            )}
-          </Field>
-        </div>
-
-        {/* Dependencies */}
-        <div className="mb-5">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Dependencies</p>
-          <DependencyChips linked={linked} hints={item.dependency_hints ?? []} />
-        </div>
-
-        {/* Supersedes link */}
-        {supersedes && (
-          <div className="mb-5">
-            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">Supersedes</p>
-            <Link
-              href={`/items/${supersedes.id}`}
-              className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:border-blue-500 hover:text-blue-300"
-            >
-              ↩️ {supersedes.text}
-            </Link>
-          </div>
-        )}
-        {item.supersedes_hint && !supersedes && (
-          <div className="mb-5">
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-900 px-2.5 py-1 text-xs text-amber-300">
-              ↩️ {item.supersedes_hint}
-            </span>
-          </div>
-        )}
-
-        {item.type === "action_item" && <SendTask itemId={item.id} links={item.external_links ?? {}} canSend={isManager && item.review_state === "auto"} />}
-
-        {/* State timeline (best-effort — no dedicated history table yet) */}
-        <div className="mb-6">
-          <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">History</p>
-          <ol className="space-y-1 text-xs text-slate-400">
-            <li>• Created {new Date(item.created_at).toLocaleString()}</li>
-            <li>• Current status: <span className="text-slate-200">{item.status.replace(/_/g, " ")}</span></li>
-          </ol>
-        </div>
-
-        {/* Actions */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-slate-800 pt-4">
-          {editing ? (
-            <>
-              <button
-                onClick={save}
-                disabled={saving || !form.text.trim()}
-                className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {saving ? "Saving…" : "Save changes"}
-              </button>
-              <button
-                onClick={() => {
-                  setEditing(false);
-                  setForm({
-                    text: item.text,
-                    owner: item.owner ?? "",
-                    deadline_raw: item.deadline_raw ?? "",
-                    status: item.status,
-                  });
-                }}
-                className="rounded-lg bg-slate-800 px-4 py-1.5 text-sm text-slate-300 hover:bg-slate-700"
-              >
-                Cancel
-              </button>
-            </>
-          ) : (
-            <>
-              {isManager && (
-                <button
-                  onClick={() => setEditing(true)}
-                  className="rounded-lg bg-slate-800 px-4 py-1.5 text-sm text-slate-200 hover:bg-slate-700"
-                >
-                  ✎ Edit
-                </button>
-              )}
-              {item.status !== "done" && (
-                <button
-                  onClick={markDone}
-                  className="rounded-lg bg-green-900 px-4 py-1.5 text-sm text-green-300 hover:bg-green-800"
-                >
-                  ✓ Mark done
-                </button>
-              )}
-              {isManager && (item.status === "at_risk" || item.status === "blocked") && (
-                <select
-                  aria-label="Language of the follow-up"
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  disabled={drafting}
-                  className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="">The way they talk</option>
-                  {LANGUAGES.map((l) => (
-                    <option key={l} value={l}>{l}</option>
-                  ))}
-                </select>
-              )}
-              {isManager && (item.status === "at_risk" || item.status === "blocked") && (
-                <button
-                  onClick={draftFollowup}
-                  disabled={drafting}
-                  className="rounded-lg bg-amber-900 px-4 py-1.5 text-sm text-amber-300 hover:bg-amber-800 disabled:opacity-50"
-                >
-                  {drafting ? "Drafting…" : "✉️ Draft follow-up"}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+  const open = item.status !== "done";
+  const mine = item.owner?.toLowerCase() === name.toLowerCase();
+  const pushy = isTask && isManager && open && (isLate(item) || item.status === "at_risk" || item.status === "blocked");
+  const t = item.source_timestamp;
+  const links = (list: Linked[]) => (
+    <ul className="mt-1.5 space-y-1.5">
+      {list.map((l) => <li key={l.id}><Link href={`/items/${l.id}`} className="flex items-start gap-2 rounded-lg bg-page p-2.5 text-sm text-ink hover:ring-2 hover:ring-brand"><Avatar name={l.owner} size={20} /><span className={l.status === "done" ? "text-soft line-through" : ""}>{l.text}</span></Link></li>)}
+    </ul>
   );
-}
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <p className="mb-1 text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-      {children}
-    </div>
+    <Page back={back} title={<span className={`block max-w-[30ch] ${open ? "" : "text-soft line-through"}`}>{item.text}</span>}>
+      <div className="-mt-3 mb-8 flex flex-wrap items-center gap-2">
+        {isTask && open && (isManager || mine) && <button onClick={done} disabled={!!busy} className={btn.primary}><Check size={17} aria-hidden />{busy === "done" ? "Saving..." : "Mark as done"}</button>}
+        {pushy && (
+          <span className="inline-flex rounded-full bg-fill">
+            <button onClick={write} disabled={!!busy} className={btn.second}><Send size={16} aria-hidden />{busy === "draft" ? "Writing..." : "Write a follow-up"}</button>
+            <select aria-label="Language of the follow-up" value={language} onChange={(e) => setLanguage(e.target.value)} disabled={!!busy} className="rounded-r-full bg-transparent py-2 pr-3 pl-1 text-sm text-ink-2">
+              <option value="">in their language</option>
+              {LANGUAGES.map((l) => <option key={l} value={l}>in {l}</option>)}
+            </select>
+          </span>
+        )}
+        {isManager && <button onClick={edit} className={btn.quiet}><Pencil size={16} aria-hidden />Edit</button>}
+      </div>
+      {change && <p className="mb-6 rounded-xl bg-warn-tint px-4 py-3 text-ink"><b className="font-semibold">Something changed. </b>{change} <Link href="/decisions" className="font-semibold text-brand hover:underline">Compare them</Link></p>}
+
+      <div className="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <ProofPanel quote={item.source_quote} meeting={meeting} checks={item.enkrypt_checks} speakerMoment={typeof t === "number" ? `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}` : null} />
+        <aside className="space-y-5 rounded-2xl bg-panel p-5">
+          <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] items-center gap-y-3 text-ink">
+            <dt className="text-sm text-soft">{isTask ? "Owner" : "Said by"}</dt><dd><Who name={item.owner} size={24} /></dd>
+            {isTask && <><dt className="text-sm text-soft">Due</dt><dd>{item.deadline_iso || item.deadline_raw ? <><Due item={item} />{isLate(item) && <span className="block text-sm text-soft">{niceDate(item.deadline_iso!)}</span>}</> : "No date"}</dd>
+            <dt className="text-sm text-soft">Status</dt><dd><StatusPill status={item.status} /></dd></>}
+            <dt className="text-sm text-soft">Trust</dt><dd>{Math.round(item.trust_score * 100)}%</dd>
+          </dl>
+          {(needs.length > 0 || (item.dependency_hints?.length ?? 0) > 0) && <div className="border-t border-line pt-4"><h2 className="text-sm font-semibold text-ink">Waiting for</h2>{needs.length ? links(needs) : <p className="mt-1 text-sm text-soft">{item.dependency_hints!.join(", ")}</p>}</div>}
+          {holds.length > 0 && <div className="border-t border-line pt-4"><h2 className="text-sm font-semibold text-ink">Holding up</h2>{links(holds)}</div>}
+          {(older || item.supersedes_hint) && <div className="border-t border-line pt-4"><h2 className="text-sm font-semibold text-ink">Replaces</h2>{older ? links([older]) : <p className="mt-1 text-sm text-soft">{item.supersedes_hint}</p>}</div>}
+          {isTask && <SendTask itemId={item.id} links={item.external_links ?? {}} canSend={isManager && item.review_state === "auto"} />}
+        </aside>
+      </div>
+
+      {editing && (
+        <Dialog title={isTask ? "Edit task" : "Edit decision"} onClose={() => setEditing(false)}>
+          <form onSubmit={save} className="space-y-4 text-sm font-medium text-ink">
+            <label className="block">{isTask ? "Task" : "Decision"}<textarea required rows={3} value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} className={`${field} mt-1.5 font-normal`} /></label>
+            <label className="block">Owner<input value={form.owner} onChange={(e) => setForm({ ...form, owner: e.target.value })} className={`${field} mt-1.5 font-normal`} /></label>
+            {isTask && <label className="block">Due<input value={form.deadline_raw} onChange={(e) => setForm({ ...form, deadline_raw: e.target.value })} placeholder="by Friday" className={`${field} mt-1.5 font-normal`} /></label>}
+            {isTask && <label className="block">Status<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as ItemStatus })} className={`${field} mt-1.5 font-normal`}>{KANBAN_COLUMNS.map((c) => <option key={c.status} value={c.status}>{c.label}</option>)}</select></label>}
+            {problem && <Problem>{problem}</Problem>}
+            <button disabled={!!busy} className={`${btn.primary} w-full`}>{busy === "save" ? "Saving..." : "Save"}</button>
+          </form>
+        </Dialog>
+      )}
+      {draft && (
+        <Dialog title={`Ready for ${draft.to}`} onClose={() => setDraft(null)}>
+          <p className="rounded-xl bg-panel p-4 whitespace-pre-line text-ink">{draft.text}</p>
+          <p className="mt-3 text-sm text-soft">Nothing is sent until you approve it.</p>
+          <div className="mt-5 flex gap-2"><Link href="/followups" className={btn.primary}>Go to follow-ups</Link><button onClick={() => setDraft(null)} className={btn.quiet}>Later</button></div>
+        </Dialog>
+      )}
+      {toast && <Toast kind={toast.kind}>{toast.text}</Toast>}
+    </Page>
   );
 }

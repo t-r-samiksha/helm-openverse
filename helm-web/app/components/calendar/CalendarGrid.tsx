@@ -11,6 +11,7 @@ import CalendarEventChip from "./CalendarEventChip";
 export type CalendarEvent = {
   id: string;
   title: string;
+  owner?: string | null;
   start: Date;
   end: Date;
   allDay?: boolean;
@@ -27,20 +28,11 @@ const localizer = dateFnsLocalizer({
   locales: { "en-US": enUS },
 });
 
-/** Colors an event by kind/status. */
-function eventStyle(event: CalendarEvent) {
-  let bg = "#2563eb"; // room = blue
-  if (event.kind === "deadline") {
-    bg =
-      event.status === "blocked"
-        ? "#dc2626" // red
-        : event.status === "at_risk"
-          ? "#d97706" // amber
-          : event.status === "done"
-            ? "#16a34a" // green
-            : "#475569"; // slate
-  }
-  return { style: { backgroundColor: bg, border: "none", borderRadius: 6, fontSize: 12 } };
+/** Blue is a meeting, red is late, amber is stuck. */
+function eventStyle(e: CalendarEvent) {
+  const late = e.kind === "deadline" && e.status !== "done" && e.start.getTime() < new Date().setHours(0, 0, 0, 0);
+  const look = e.kind === "room" ? "is-room" : e.status === "done" ? "is-done" : late ? "is-late" : e.status === "blocked" || e.status === "at_risk" ? "is-stuck" : "is-task";
+  return { className: look };
 }
 
 export default function CalendarGrid({ events }: { events: CalendarEvent[] }) {
@@ -53,7 +45,7 @@ export default function CalendarGrid({ events }: { events: CalendarEvent[] }) {
   const { defaultDate } = useMemo(() => ({ defaultDate: new Date() }), []);
 
   return (
-    <div className="rbc-dark rounded-2xl border border-slate-800 bg-slate-900 p-3" style={{ height: "72vh" }}>
+    <div className="rbc" style={{ height: "max(72vh, 34rem)" }}>
       <Calendar
         localizer={localizer}
         events={events}
@@ -66,6 +58,8 @@ export default function CalendarGrid({ events }: { events: CalendarEvent[] }) {
         startAccessor="start"
         endAccessor="end"
         popup
+        formats={{ agendaHeaderFormat: ({ start, end }) => `${format(start, "d MMM")} to ${format(end, "d MMM")}`, agendaDateFormat: "EEE d MMM" }}
+        messages={{ allDay: "", previous: "Back", agenda: "List", noEventsInRange: "Nothing in this period." }}
         components={{ event: CalendarEventChip }}
         eventPropGetter={eventStyle}
         onSelectEvent={(e) => router.push((e as CalendarEvent).href)}

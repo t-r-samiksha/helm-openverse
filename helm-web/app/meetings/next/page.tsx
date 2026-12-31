@@ -4,24 +4,25 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Check, Copy } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { btn, Empty, Loading, Page, Problem, Who } from "../../components/ui";
 import { buildOpener, openerText, shortDate, type Clash, type Line, type Opener, type OpenerItem, type OpenerMeeting } from "@/lib/opener";
 
-function Group({ title, note, color, rows }: { title: string; note?: string; color: string; rows: Line[] }) {
+function Group({ title, note, look, rows }: { title: string; note?: string; look: string; rows: Line[] }) {
   if (!rows.length) return null;
   return (
-    <section className="border-t border-slate-800 py-5">
-      <h2 className="flex items-baseline gap-2 font-display text-base font-semibold text-white">
-        <span className="h-2 w-2 shrink-0 self-center rounded-full" style={{ background: color }} aria-hidden />
-        {title} <span className="font-mono text-sm font-normal text-slate-400">{rows.length}</span>
-      </h2>
-      {note && <p className="mt-0.5 text-sm text-slate-400">{note}</p>}
-      <ul className="mt-3 space-y-3">
+    <section className="grid gap-x-8 gap-y-3 border-t border-line py-6 md:grid-cols-[13rem_1fr]">
+      <div>
+        <h2 className={`text-lg font-semibold ${look}`}>{rows.length} {title}</h2>
+        {note && <p className="text-sm text-soft">{note}</p>}
+      </div>
+      <ul className="space-y-4">
         {rows.map((r) => (
           <li key={r.id}>
-            <Link href={`/items/${r.id}`} className="block text-sm leading-relaxed text-slate-100 hover:underline">
-              {r.text}
-            </Link>
-            <p className="text-xs text-slate-400">{[r.owner ?? "No owner", r.note].filter(Boolean).join(" · ")}</p>
+            <Link href={`/items/${r.id}`} className="font-medium text-ink hover:underline">{r.text}</Link>
+            <p className="mt-1 flex flex-wrap items-center gap-x-4 text-sm text-soft">
+              {r.owner !== "Decision" && <Who name={r.owner} />}
+              {r.note && <span>{r.note[0].toUpperCase() + r.note.slice(1)}</span>}
+            </p>
           </li>
         ))}
       </ul>
@@ -42,7 +43,7 @@ export default function NextMeetingPage() {
         supabase.from("contradictions").select("item_a_id, item_b_id, description"),
       ]);
       const failed = items.error ?? meetings.error ?? clashes.error;
-      if (failed) return setError(failed.message);
+      if (failed) return setError("Could not load your meetings. Please refresh the page.");
       const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
       setOpener(buildOpener(items.data as OpenerItem[], meetings.data as OpenerMeeting[], clashes.data as Clash[], today));
     })();
@@ -60,46 +61,24 @@ export default function NextMeetingPage() {
   }
 
   const tasks = opener ? opener.overdue.length + opener.blocked.length + opener.open.length + opener.done.length : 0;
+  const review = opener?.toReview ?? 0;
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
-      <Link href="/meetings" className="text-sm text-slate-400 hover:text-white">← All meetings</Link>
-      <div className="mb-5 mt-3 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-white">Open your next meeting</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            {opener ? `What the team agreed, and where it stands since "${opener.meeting.title}" on ${shortDate(opener.meeting.date)}.` : "What the team agreed, and where it stands."}
-          </p>
-        </div>
-        {opener && tasks > 0 && (
-          <button onClick={copy} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-500">
-            {copied ? <Check size={15} aria-hidden /> : <Copy size={15} aria-hidden />}
-            {copied ? "Copied" : "Copy for WhatsApp"}
-          </button>
-        )}
-      </div>
-      {error && <p className="mb-4 rounded-xl border border-red-800 bg-red-950 px-4 py-3 text-sm text-red-200">{error}</p>}
-      {opener === undefined && !error && <div className="h-64 animate-pulse rounded-xl bg-slate-900" />}
-      {(opener === null || (opener && tasks === 0)) && (
-        <p className="border-t border-slate-800 py-10 text-center text-sm text-slate-400">
-          Nothing to carry forward yet. After your first meeting, this page shows what was promised.
-        </p>
-      )}
+    <Page title="Open your next meeting" back={{ href: "/meetings", label: "Meetings" }}
+      intro={opener ? `Read this out first. It is everything that is still open since ${opener.meeting.title} on ${shortDate(opener.meeting.date)}.` : "What the team agreed, and where it stands."}
+      actions={opener && tasks > 0 && <button onClick={copy} className={btn.primary}>{copied ? <Check size={17} aria-hidden /> : <Copy size={17} aria-hidden />}{copied ? "Copied" : "Copy for WhatsApp"}</button>}>
+      {error && <div className="mb-5"><Problem>{error}</Problem></div>}
+      {opener === undefined && !error && <Loading />}
+      {(opener === null || (opener && tasks === 0)) && <Empty title="Nothing to carry forward" action={<Link href="/upload" className={btn.primary}>Add a meeting</Link>}>After your first meeting, this page shows what was promised.</Empty>}
       {opener && tasks > 0 && (
         <>
-          <Group title="Late" note="Start here." color="var(--danger)" rows={opener.overdue} />
-          <Group title="Stuck" note="These can't move until something else is finished." color="var(--warning)" rows={opener.blocked} />
-          <Group title="Still open" color="var(--info)" rows={opener.open} />
-          <Group title="Done since last time" color="var(--success)" rows={opener.done} />
-          {opener.changed.length > 0 && (
-            <Group title="Decisions that changed" note="Make sure everyone knows." color="var(--accent)" rows={opener.changed.map((c) => ({ ...c, owner: "Decision", note: null }))} />
-          )}
-          {opener.toReview > 0 && (
-            <p className="border-t border-slate-800 pt-4 text-sm text-slate-400">
-              {opener.toReview} more {opener.toReview === 1 ? "item is" : "items are"} waiting for the lead to review, so {opener.toReview === 1 ? "it isn't" : "they aren't"} shown here.
-            </p>
-          )}
+          <Group title="late" note="Start here." look="text-bad" rows={opener.overdue} />
+          <Group title="stuck" note="Waiting for something else to be finished." look="text-warn" rows={opener.blocked} />
+          <Group title="still open" look="text-ink" rows={opener.open} />
+          <Group title="done since last time" look="text-ok" rows={opener.done} />
+          <Group title={opener.changed.length === 1 ? "decision changed" : "decisions changed"} note="Make sure everyone knows." look="text-ink" rows={opener.changed.map((c) => ({ ...c, owner: "Decision", note: null }))} />
+          {review > 0 && <p className="border-t border-line pt-5 text-soft">{review} more {review === 1 ? "is" : "are"} waiting for the lead to check, so {review === 1 ? "it isn't" : "they aren't"} shown here.</p>}
         </>
       )}
-    </div>
+    </Page>
   );
 }

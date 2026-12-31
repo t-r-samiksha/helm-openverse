@@ -4,12 +4,10 @@ import { apiFetch } from "@/app/lib/apiFetch";
 import { useManagerGuard } from "../lib/useRole";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
 import type { ItemChecks } from "../components/types";
-
-// ---------------------------------------------------------------------------
-// Types
-// ---------------------------------------------------------------------------
+import { btn, Empty, field, Loading, Page, Problem, Said, Toast, Who } from "../components/ui";
 
 type ReviewState = "pending_review" | "quarantined";
 
@@ -30,20 +28,6 @@ type Item = {
 
 type DirUser = { id: string; name: string; email: string | null };
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-const trustColor = (score: number) => {
-  if (score >= 0.85) return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200";
-  if (score >= 0.6)  return "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200";
-  return "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200";
-};
-
-// ---------------------------------------------------------------------------
-// Page
-// ---------------------------------------------------------------------------
-
 export default function ReviewPage() {
   useManagerGuard();
   const [items, setItems]       = useState<Item[]>([]);
@@ -57,7 +41,6 @@ export default function ReviewPage() {
   const [toast, setToast]       = useState<{ msg: string; ok: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // ── fetch ──
   async function load() {
     setLoading(true);
     setLoadError(null);
@@ -78,8 +61,7 @@ export default function ReviewPage() {
         m.set(r.id, r.title)
       );
       setMeetingTitles(m);
-      // Directory keyed by lowercased name — powers owner-conflict detection
-      // and the assignment dropdown.
+      // Directory keyed by lowercased name, to spot two people with the same name.
       const u = new Map<string, DirUser[]>();
       (usersRes.data ?? []).forEach((r: DirUser) => {
         const k = String(r.name || "").trim().toLowerCase();
@@ -89,7 +71,7 @@ export default function ReviewPage() {
       });
       setUsersByName(u);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Failed to load the review queue.");
+      setLoadError(err instanceof Error ? err.message : "Could not load this page.");
     } finally {
       setLoading(false);
     }
@@ -100,14 +82,12 @@ export default function ReviewPage() {
     load();
   }, []);
 
-  // ── toast helper ──
   function showToast(msg: string, ok: boolean) {
     setToast({ msg, ok });
     if (toastTimer.current) clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), 3000);
   }
 
-  // ── action handler ──
   async function act(itemId: string, action: "accept" | "edit" | "fix" | "discard", text?: string) {
     setActioning(itemId);
     try {
@@ -118,19 +98,18 @@ export default function ReviewPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error ?? "Action failed", false);
+        showToast(data.error ?? "That did not work. Please try again.", false);
         return;
       }
       setItems((prev) => prev.filter((i) => i.id !== itemId));
       setEditingId(null);
-      const labels = { accept: "Accepted", edit: "Saved & accepted", fix: "Corrected & accepted", discard: "Discarded" };
+      const labels = { accept: "Kept, and added to the board.", edit: "Saved, and added to the board.", fix: "Corrected, and added to the board.", discard: "Thrown away." };
       showToast(labels[action], true);
     } finally {
       setActioning(null);
     }
   }
 
-  // ── owner-conflict helpers ──
   // An item is an owner conflict when its owner name maps to more than one user
   // in the directory (or the pipeline flagged it via review_reason). Works even
   // if the review_reason column hasn't been added yet.
@@ -157,403 +136,135 @@ export default function ReviewPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        showToast(data.error ?? "Assignment failed", false);
+        showToast(data.error ?? "That did not work. Please try again.", false);
         return;
       }
       setItems((prev) => prev.filter((i) => i.id !== item.id));
-      showToast(`Assigned to ${user.name}`, true);
+      showToast(`Given to ${user.name}.`, true);
     } finally {
       setActioning(null);
     }
   }
 
-  // ── derived ──
   const quarantined   = items.filter((i) => i.review_state === "quarantined");
   const pendingReview = items.filter((i) => i.review_state === "pending_review");
   const busy = (id: string) => actioning === id;
 
-  // ── loading ──
-  if (loading) {
+  const card = (item: Item) => {
+    const people = conflictUsers(item);
+    const shared = { item, meetingTitle: meetingTitles.get(item.meeting_id), busy: busy(item.id), onDiscard: () => act(item.id, "discard") };
+    if (item.review_state === "pending_review" && people.length > 0)
+      return <OwnerCard key={item.id} {...shared} candidates={people} onAssign={(u) => assignOwner(item, u)} />;
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Loading review queue…</p>
-      </div>
+      <ReviewCard key={item.id} {...shared} editing={editingId === item.id} editText={editText}
+        onEdit={() => { setEditingId(item.id); setEditText(item.text); }} onEditChange={setEditText} onEditCancel={() => setEditingId(null)}
+        onAccept={() => act(item.id, "accept")} onSaveEdit={() => act(item.id, "edit", editText)} onFix={() => act(item.id, "fix")} />
     );
-  }
-
-  // ── error ──
-  if (loadError) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3">
-        <p className="text-red-500 text-sm">{loadError}</p>
-        <button
-          onClick={load}
-          className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
+  };
 
   return (
-    <div className="min-h-full bg-gray-50 dark:bg-gray-950">
-      {/* ── Toast ── */}
-      {toast && (
-        <div
-          className={`fixed top-4 right-4 z-50 px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg transition-all ${
-            toast.ok
-              ? "bg-green-600 text-white"
-              : "bg-red-600 text-white"
-          }`}
-        >
-          {toast.ok ? "✓" : "✗"} {toast.msg}
-        </div>
+    <Page title="To check" intro="Helm could not fully prove these from what was said. You decide what goes on the board.">
+      {loadError ? <Problem retry={load}>{loadError}</Problem> : loading ? <Loading /> : (
+        <>
+          {items.length === 0 && (
+            <Empty title="Nothing to check" action={<Link href="/challenge" className={btn.second}>Try to fool Helm</Link>}>
+              Every task Helm wrote matches what was said. Want to see it catch a mistake?
+            </Empty>
+          )}
+          {pendingReview.length > 0 && (
+            <section>
+              <h2 className="text-lg font-semibold text-ink">Not sure about {pendingReview.length === 1 ? "this one" : `these ${pendingReview.length}`}</h2>
+              <ul className="mt-4 space-y-4">{pendingReview.map(card)}</ul>
+            </section>
+          )}
+          {quarantined.length > 0 && (
+            <section className={pendingReview.length ? "mt-10" : ""}>
+              <h2 className="text-lg font-semibold text-ink">Probably never said</h2>
+              <p className="text-soft">The meeting does not back these up. They stay hidden from everyone until you decide.</p>
+              <ul className="mt-4 space-y-4">{quarantined.map(card)}</ul>
+            </section>
+          )}
+        </>
       )}
-
-      <main className="max-w-4xl mx-auto px-6 py-6">
-        {/* ── Page title ── */}
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-            Review queue
-          </h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            Items Helm could not fully prove from the transcript. Accept them, correct
-            the wording, or discard them.
-          </p>
-        </div>
-
-        {/* ── Empty state ── */}
-        {items.length === 0 && (
-          <div className="text-center py-16">
-            <p className="text-3xl mb-3">🛡️</p>
-            <p className="text-gray-500 dark:text-gray-400 font-medium">Review queue is empty</p>
-            <p className="text-sm text-gray-400 dark:text-gray-600 mt-1">
-              Everything Helm found so far passed its checks.
-            </p>
-          </div>
-        )}
-
-        {/* ── Quarantined section ── */}
-        {quarantined.length > 0 && (
-          <section className="mb-8">
-            <div className="flex items-start gap-3 mb-4 p-4 rounded-xl bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800">
-              <span className="text-lg shrink-0">🔴</span>
-              <div>
-                <h3 className="text-sm font-semibold text-red-800 dark:text-red-200">
-                  Quarantined — {quarantined.length} item{quarantined.length !== 1 ? "s" : ""}
-                </h3>
-                <p className="text-xs text-red-600 dark:text-red-400 mt-0.5">
-                  The transcript does not support these, so they are kept out of search. Discard
-                  them unless you can correct the wording.
-                </p>
-              </div>
-            </div>
-            <div className="space-y-3">
-              {quarantined.map((item) => (
-                <ReviewCard
-                  key={item.id}
-                  item={item}
-                  meetingTitle={meetingTitles.get(item.meeting_id)}
-                  editingId={editingId}
-                  editText={editText}
-                  busy={busy(item.id)}
-                  onEdit={() => { setEditingId(item.id); setEditText(item.text); }}
-                  onEditChange={setEditText}
-                  onEditCancel={() => setEditingId(null)}
-                  onAccept={() => act(item.id, "accept")}
-                  onSaveEdit={() => act(item.id, "edit", editText)}
-                  onDiscard={() => act(item.id, "discard")}
-                  onFix={() => act(item.id, "fix")}
-                  borderClass="border-red-200 dark:border-red-800"
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* ── Pending review section ── */}
-        {pendingReview.length > 0 && (
-          <section>
-            <div className="flex items-start gap-3 mb-4 p-4 rounded-xl bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800">
-              <span className="text-lg shrink-0">🟡</span>
-              <div>
-                <h3 className="text-sm font-semibold text-amber-800 dark:text-amber-200">
-                  Pending review — {pendingReview.length} item{pendingReview.length !== 1 ? "s" : ""}
-                </h3>
-                <p className="text-xs text-amber-600 dark:text-amber-400 mt-0.5">
-                  One of the checks was unsure about these. Use the correction, edit it, accept or discard.
-                </p>
-              </div>
-            </div>
-            <div className="space-y-3">
-              {pendingReview.map((item) => {
-                const conflicts = conflictUsers(item);
-                if (conflicts.length > 0) {
-                  return (
-                    <OwnerConflictCard
-                      key={item.id}
-                      item={item}
-                      candidates={conflicts}
-                      meetingTitle={meetingTitles.get(item.meeting_id)}
-                      busy={busy(item.id)}
-                      onAssign={(user) => assignOwner(item, user)}
-                      onDiscard={() => act(item.id, "discard")}
-                    />
-                  );
-                }
-                return (
-                  <ReviewCard
-                    key={item.id}
-                    item={item}
-                    meetingTitle={meetingTitles.get(item.meeting_id)}
-                    editingId={editingId}
-                    editText={editText}
-                    busy={busy(item.id)}
-                    onEdit={() => { setEditingId(item.id); setEditText(item.text); }}
-                    onEditChange={setEditText}
-                    onEditCancel={() => setEditingId(null)}
-                    onAccept={() => act(item.id, "accept")}
-                    onSaveEdit={() => act(item.id, "edit", editText)}
-                    onDiscard={() => act(item.id, "discard")}
-                    onFix={() => act(item.id, "fix")}
-                    borderClass="border-amber-200 dark:border-amber-800"
-                  />
-                );
-              })}
-            </div>
-          </section>
-        )}
-      </main>
-    </div>
+      {toast && <Toast kind={toast.ok ? "ok" : "err"}>{toast.msg}</Toast>}
+    </Page>
   );
 }
 
-// ---------------------------------------------------------------------------
-// ReviewCard
-// ---------------------------------------------------------------------------
+function Shell({ item, meetingTitle, busy, children }: { item: Item; meetingTitle?: string; busy: boolean; children: React.ReactNode }) {
+  return (
+    <li className={`rounded-2xl border p-5 md:p-6 ${item.review_state === "quarantined" ? "border-bad-line" : "border-line"} ${busy ? "pointer-events-none opacity-50" : ""}`}>
+      <p className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-soft">
+        <span>{item.type === "decision" ? "Decision" : "Task"}</span>
+        {item.owner && <Who name={item.owner} />}
+        {item.deadline_raw && <span>{item.deadline_raw}</span>}
+        {meetingTitle && <Link href={`/meetings/${item.meeting_id}`} className="hover:text-ink hover:underline">{meetingTitle}</Link>}
+      </p>
+      {children}
+    </li>
+  );
+}
 
-function ReviewCard({
-  item,
-  meetingTitle,
-  editingId,
-  editText,
-  busy,
-  onEdit,
-  onEditChange,
-  onEditCancel,
-  onAccept,
-  onSaveEdit,
-  onDiscard,
-  onFix,
-  borderClass,
-}: {
-  item: Item;
-  meetingTitle?: string;
-  editingId: string | null;
-  editText: string;
-  busy: boolean;
-  onEdit: () => void;
-  onEditChange: (t: string) => void;
-  onEditCancel: () => void;
-  onAccept: () => void;
-  onSaveEdit: () => void;
-  onDiscard: () => void;
-  onFix: () => void;
-  borderClass: string;
+/** What Helm wrote, what was really said, and what to do about it. */
+function ReviewCard({ item, meetingTitle, editing, editText, busy, onEdit, onEditChange, onEditCancel, onAccept, onSaveEdit, onDiscard, onFix }: {
+  item: Item; meetingTitle?: string; editing: boolean; editText: string; busy: boolean;
+  onEdit: () => void; onEditChange: (t: string) => void; onEditCancel: () => void;
+  onAccept: () => void; onSaveEdit: () => void; onDiscard: () => void; onFix: () => void;
 }) {
-  const isEditing = editingId === item.id;
   const second = item.enkrypt_checks?.verifier;
   // Without the right owner's name the server can't apply an owner fix.
   const fix = second?.verdict === "wrong_owner" && !second.owner ? null : second?.fix;
+  const why = second?.why ?? item.review_reason;
 
   return (
-    <div
-      className={`bg-white dark:bg-gray-900 border ${borderClass} rounded-xl p-5 transition-opacity ${
-        busy ? "opacity-50 pointer-events-none" : ""
-      }`}
-    >
-      {/* ── Top row: type + trust ── */}
-      <div className="flex items-center gap-2 mb-3">
-        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
-          {item.type === "decision" ? "📌 decision" : "📋 action item"}
-        </span>
-        <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${trustColor(item.trust_score)}`}>
-          🛡️ {item.trust_score}
-        </span>
-        {meetingTitle && (
-          <span className="text-xs text-gray-400 dark:text-gray-500 ml-auto">
-            🎙️ {meetingTitle}
-          </span>
-        )}
-      </div>
-
-      {/* ── Item text (or textarea in edit mode) ── */}
-      {isEditing ? (
-        <textarea
-          value={editText}
-          onChange={(e) => onEditChange(e.target.value)}
-          rows={3}
-          autoFocus
-          className="w-full px-3 py-2 mb-3 rounded-lg border border-blue-400 dark:border-blue-600 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 resize-y"
-        />
+    <Shell item={item} meetingTitle={meetingTitle} busy={busy}>
+      {editing ? (
+        <textarea aria-label="Correct the wording" value={editText} onChange={(e) => onEditChange(e.target.value)} rows={3} autoFocus className={`${field} text-base`} />
       ) : (
-        <p className="text-sm text-gray-900 dark:text-white leading-relaxed mb-3">{item.text}</p>
+        <p className="max-w-[62ch] text-lg leading-snug font-semibold text-ink">{item.text}</p>
       )}
-
-      {/* ── Meta row ── */}
-      <div className="flex flex-wrap gap-3 text-xs text-gray-500 dark:text-gray-400 mb-3">
-        {item.owner && <span>👤 {item.owner}</span>}
-        {item.deadline_raw && <span>🕐 {item.deadline_raw}</span>}
-      </div>
-
-      {item.review_reason && (
-        <p className="mb-3 text-xs text-amber-300">Why it&apos;s here: {item.review_reason}</p>
-      )}
-
-      {/* ── Source quote (always visible — this is the evidence) ── */}
+      {why && <p className="mt-2 max-w-[68ch] text-ink-2">{why}</p>}
       {item.source_quote && (
-        <div className="mb-4 border-l-2 border-gray-200 dark:border-gray-700 pl-3">
-          <p className="text-xs text-gray-400 dark:text-gray-500 mb-0.5 font-medium">Source quote</p>
-          <p className="text-xs text-gray-600 dark:text-gray-300 italic leading-relaxed">
-            &quot;{item.source_quote}&quot;
-          </p>
+        <p className="mt-4"><span className="block text-sm text-soft">What was said</span><Said>{item.source_quote}</Said></p>
+      )}
+      {fix && !editing && (
+        <div className="mt-4 rounded-xl bg-brand-tint px-4 py-3">
+          <p className="text-sm text-soft">Helm suggests</p>
+          <p className="font-medium text-ink">{fix}</p>
         </div>
       )}
-
-      {fix && !isEditing && (
-        <div className="mb-4 rounded-lg border border-blue-800 bg-blue-950 px-3 py-2.5">
-          <p className="mb-1 text-xs font-medium text-blue-300">Suggested correction</p>
-          <p className="text-sm leading-relaxed text-slate-100">{fix}</p>
-        </div>
-      )}
-
-      {/* ── Actions ── */}
-      <div className="flex items-center gap-2 flex-wrap">
-        {isEditing ? (
+      <div className="mt-5 flex flex-wrap items-center gap-2">
+        {editing ? (
           <>
-            <button
-              onClick={onSaveEdit}
-              disabled={!editText.trim()}
-              className="px-3 py-1.5 rounded-lg bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 text-xs font-medium hover:bg-green-200 dark:hover:bg-green-800 disabled:opacity-40 transition-colors"
-            >
-              ✓ Save &amp; accept
-            </button>
-            <button
-              onClick={onEditCancel}
-              className="px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 text-xs font-medium hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
-            >
-              Cancel
-            </button>
+            <button onClick={onSaveEdit} disabled={!editText.trim()} className={btn.primary}>Save and keep</button>
+            <button onClick={onEditCancel} className={btn.quiet}>Cancel</button>
           </>
         ) : (
           <>
-            {fix && (
-              <button
-                onClick={onFix}
-                className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-medium hover:bg-blue-500 transition-colors"
-              >
-                Use this correction
-              </button>
-            )}
-            <button
-              onClick={onAccept}
-              className="px-3 py-1.5 rounded-lg bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 text-xs font-medium hover:bg-green-200 dark:hover:bg-green-800 transition-colors"
-            >
-              {fix ? "Keep as written" : "✓ Accept"}
-            </button>
-            <button
-              onClick={onEdit}
-              className="px-3 py-1.5 rounded-lg bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 text-xs font-medium hover:bg-blue-200 dark:hover:bg-blue-800 transition-colors"
-            >
-              ✎ Edit
-            </button>
-            <button
-              onClick={onDiscard}
-              className="px-3 py-1.5 rounded-lg bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 text-xs font-medium hover:bg-red-200 dark:hover:bg-red-800 transition-colors"
-            >
-              ✕ Discard
-            </button>
+            {fix && <button onClick={onFix} className={btn.primary}>Use the suggestion</button>}
+            <button onClick={onAccept} className={fix ? btn.second : btn.primary}>{fix ? "Keep as written" : "Keep it"}</button>
+            <button onClick={onEdit} className={btn.second}>Edit</button>
+            <button onClick={onDiscard} className={btn.danger}>Throw away</button>
           </>
         )}
       </div>
-    </div>
+    </Shell>
   );
 }
 
-// ---------------------------------------------------------------------------
-// OwnerConflictCard — ambiguous owner name, manager picks the right person
-// ---------------------------------------------------------------------------
-
-function OwnerConflictCard({
-  item,
-  candidates,
-  meetingTitle,
-  busy,
-  onAssign,
-  onDiscard,
-}: {
-  item: Item;
-  candidates: DirUser[];
-  meetingTitle?: string;
-  busy: boolean;
-  onAssign: (user: DirUser) => void;
-  onDiscard: () => void;
+/** Two people share a name, so someone who knows them picks the right one. */
+function OwnerCard({ item, candidates, meetingTitle, busy, onAssign, onDiscard }: {
+  item: Item; candidates: DirUser[]; meetingTitle?: string; busy: boolean; onAssign: (user: DirUser) => void; onDiscard: () => void;
 }) {
-  const [selectedId, setSelectedId] = useState(candidates[0]?.id ?? "");
-  const selected = candidates.find((u) => u.id === selectedId);
-
   return (
-    <div
-      className={`bg-white dark:bg-gray-900 border border-amber-300 dark:border-amber-700 rounded-xl p-5 transition-opacity ${
-        busy ? "opacity-50 pointer-events-none" : ""
-      }`}
-    >
-      {/* ── Header ── */}
-      <div className="flex items-center gap-2 mb-2">
-        <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900 text-amber-800 dark:text-amber-200">
-          👥 owner conflict
-        </span>
-        {meetingTitle && (
-          <span className="text-xs text-gray-400 dark:text-gray-500 ml-auto">🎙️ {meetingTitle}</span>
-        )}
+    <Shell item={item} meetingTitle={meetingTitle} busy={busy}>
+      <p className="max-w-[62ch] text-lg leading-snug font-semibold text-ink">{item.text}</p>
+      {item.source_quote && <p className="mt-3"><Said>{item.source_quote}</Said></p>}
+      <p className="mt-4 text-ink-2">{candidates.length === 1 ? `Is this the right ${item.owner}?` : `Which ${item.owner} is this for?`}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {candidates.map((u) => <button key={u.id} onClick={() => onAssign(u)} className={btn.second}><Who name={u.name} />{u.email && <span className="font-normal text-soft">{u.email}</span>}</button>)}
+        <button onClick={onDiscard} className={btn.danger}>Throw away</button>
       </div>
-
-      {/* ── Title ── */}
-      <p className="text-sm font-semibold text-gray-900 dark:text-white leading-relaxed mb-1">
-        Owner conflict: {item.text}
-      </p>
-      <p className="text-xs text-amber-700 dark:text-amber-300 mb-4">
-        Multiple users found for &quot;{item.owner}&quot; — pick who this belongs to.
-      </p>
-
-      {/* ── Picker ── */}
-      <div className="flex flex-wrap items-center gap-2">
-        <select
-          value={selectedId}
-          onChange={(e) => setSelectedId(e.target.value)}
-          className="px-3 py-1.5 rounded-lg border border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
-        >
-          {candidates.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.name}{u.email ? ` — ${u.email}` : ""}
-            </option>
-          ))}
-        </select>
-        <button
-          onClick={() => selected && onAssign(selected)}
-          disabled={!selected}
-          className="px-3 py-1.5 rounded-lg bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 text-xs font-medium hover:bg-green-200 dark:hover:bg-green-800 disabled:opacity-40 transition-colors"
-        >
-          ✓ Assign
-        </button>
-        <button
-          onClick={onDiscard}
-          className="px-3 py-1.5 rounded-lg bg-red-100 dark:bg-red-900 text-red-700 dark:text-red-300 text-xs font-medium hover:bg-red-200 dark:hover:bg-red-800 transition-colors"
-        >
-          ✕ Discard
-        </button>
-      </div>
-    </div>
+    </Shell>
   );
 }

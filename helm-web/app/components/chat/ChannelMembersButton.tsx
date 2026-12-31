@@ -1,36 +1,23 @@
 "use client";
 
 import { useState } from "react";
-import { Users } from "lucide-react";
+import { Avatar } from "../ui";
 
-/** Small pill in the channel header — click to see who's in the channel. */
+/** Who is in this channel. */
 export default function ChannelMembersButton({ members }: { members: string[] }) {
   const [open, setOpen] = useState(false);
-
   return (
     <div className="relative">
-      <button
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 rounded-full border border-slate-700 px-2 py-0.5 text-xs text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200"
-      >
-        <Users size={12} />
+      <button onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={`${members.length} members`} className="flex items-center rounded-full py-1 pr-3 pl-2.5 text-sm text-soft hover:bg-fill">
+        <span className="mr-2 flex">{members.slice(0, 3).map((m, i) => <span key={i} className="-ml-1.5 rounded-full ring-2 ring-page"><Avatar name={m} size={24} /></span>)}</span>
         {members.length}
       </button>
-
       {open && (
         <>
-          {/* Click-outside catcher */}
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-full z-20 mt-1 max-h-56 w-48 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950 p-2 shadow-lg">
-            <p className="mb-1 px-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-              {members.length} member{members.length === 1 ? "" : "s"}
-            </p>
-            {members.map((name, i) => (
-              <div key={i} className="truncate rounded px-1.5 py-1 text-sm text-slate-300">
-                {name}
-              </div>
-            ))}
-          </div>
+          <ul className="absolute top-full right-0 z-20 mt-1 max-h-72 w-60 overflow-y-auto rounded-2xl border border-line bg-page p-2 shadow-xl">
+            {members.map((name, i) => <li key={i} className="flex items-center gap-2.5 px-2 py-1.5 text-ink"><Avatar name={name} /><span className="truncate">{name}</span></li>)}
+          </ul>
         </>
       )}
     </div>

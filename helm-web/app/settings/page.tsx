@@ -1,22 +1,22 @@
 "use client";
-import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plug, Brain } from "lucide-react";
+import { ChevronRight, Gauge, Plug } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renameWorkspace, useWorkspace } from "../lib/project";
 import InviteCard from "../components/settings/InviteCard";
+import { Avatar, btn, field, Loading, Page, Problem, Toast } from "../components/ui";
+import { useRole } from "../lib/useRole";
 
 type Project = { id: string; name: string; description: string | null };
 type User = { id: string; name: string; email: string; role: string };
-type ServiceHealth = { ok: boolean; detail: string; model?: string; collection?: string };
-type Health = { services: Record<string, ServiceHealth> } | null;
 
-const ROLES = ["employee", "manager", "vp"];
+const ROLES: Record<string, string> = { employee: "Team member", manager: "Manager", vp: "Head" };
 
 export default function SettingsPage() {
   const demo = useWorkspace()?.isDemo ?? false;
+  const { isManager } = useRole();
   const [project, setProject] = useState<Project | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -24,12 +24,11 @@ export default function SettingsPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
-  const [health, setHealth] = useState<Health>(null);
+  const [toast, setToast] = useState<{ text: string; ok: boolean } | null>(null);
 
-  function flash(msg: string) {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2500);
+  function flash(text: string, ok = true) {
+    setToast({ text, ok });
+    setTimeout(() => setToast(null), 4000);
   }
 
   async function load() {
@@ -61,7 +60,7 @@ export default function SettingsPage() {
       setDescription(proj?.description ?? "");
       setUsers((usersRes.data as User[]) ?? []);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Failed to load settings.");
+      setLoadError(err instanceof Error ? err.message : "Could not load the settings.");
     } finally {
       setLoading(false);
     }
@@ -71,10 +70,6 @@ export default function SettingsPage() {
     // Initial data fetch on mount is a legitimate effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
-    apiFetch("/api/settings/health")
-      .then((r) => r.json())
-      .then(setHealth)
-      .catch(() => {});
   }, []);
 
   async function saveProject() {
@@ -90,250 +85,93 @@ export default function SettingsPage() {
     }
     setSavingProject(false);
     if (!error) renameWorkspace(name.trim());
-    flash(error ? `Error: ${error.message}` : "Workspace saved");
+    flash(error ? "Could not save. Please try again." : "Saved.", !error);
   }
 
   async function changeRole(userId: string, role: string) {
     setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
     const before = users.find((u) => u.id === userId)?.role;
     const { data, error } = await supabase.from("users").update({ role }).eq("id", userId).select("id");
-    if (!error && data?.length) return flash("Role updated");
+    if (!error && data?.length) return flash("Role changed.");
     setUsers((prev) => prev.map((u) => (u.id === userId && before ? { ...u, role: before } : u)));
-    flash(error ? `Error: ${error.message}` : "You can't change this role.");
+    flash("You can't change this role.", false);
   }
 
   async function removeUser(user: User) {
     if (!confirm(`Remove ${user.name} from the workspace?`)) return;
     const { error } = await supabase.from("users").delete().eq("id", user.id);
     if (error) {
-      flash(`Could not remove: ${error.message}`);
+      flash("Could not remove this person.", false);
       return;
     }
     setUsers((prev) => prev.filter((u) => u.id !== user.id));
-    flash("Member removed");
+    flash(`${user.name} was removed.`);
   }
 
-  if (loading) {
-    return (
-      <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
-        <div className="h-64 animate-pulse rounded-2xl bg-slate-900" />
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="mx-auto flex max-w-3xl flex-col items-center gap-3 px-4 py-16 text-center md:px-6">
-        <p className="text-sm text-red-400">{loadError}</p>
-        <button
-          onClick={load}
-          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
+  if (loading) return <Page title="Settings"><Loading /></Page>;
+  if (loadError) return <Page title="Settings"><Problem retry={load}>Could not load the settings.</Problem></Page>;
+  const lead = isManager;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
-      <h1 className="mb-6 text-xl font-semibold text-white">Settings</h1>
-
-      {toast && (
-        <div className="fixed right-4 top-20 z-50 rounded-lg bg-slate-800 px-4 py-2 text-sm text-slate-100 shadow-lg">
-          {toast}
-        </div>
-      )}
-
-      {/* Workspace */}
-      <Section title="Workspace">
-        <p className="-mt-2 mb-4 text-xs text-slate-500">
-          Your team&apos;s workspace — the name and description shown across Helm (reports, briefs, and the meetings that belong to this team).
-        </p>
-        {project ? (
-          <div className="space-y-3">
-            <Labeled label="Workspace name">
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Platform Team"
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </Labeled>
-            <Labeled label="Description">
-              <textarea
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={2}
-                placeholder="What this team works on — used as context in briefs and reports."
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              />
-            </Labeled>
-            <button
-              onClick={saveProject}
-              disabled={savingProject || demo || !name.trim()}
-              className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {savingProject ? "Saving…" : "Save workspace"}
-            </button>
-          </div>
-        ) : (
-          <p className="text-sm text-slate-500">No workspace found.</p>
-        )}
+    <Page title="Settings" intro={demo ? "This is the shared demo, so changes are turned off here." : undefined}>
+      <Section title="Workspace" note="Its name shows in the menu, the reports and invites.">
+        <form className="max-w-lg space-y-4" onSubmit={(e) => { e.preventDefault(); saveProject(); }}>
+          <label className="block text-sm font-medium text-ink">Name<input value={name} disabled={demo || !lead} onChange={(e) => setName(e.target.value)} className={`${field} mt-1.5`} /></label>
+          <label className="block text-sm font-medium text-ink">What does this team do?<textarea value={description} disabled={demo || !lead} onChange={(e) => setDescription(e.target.value)} rows={2} placeholder="We run the college tech fest." className={`${field} mt-1.5`} /></label>
+          {lead && <button disabled={savingProject || demo || !name.trim()} className={btn.primary}>{savingProject ? "Saving..." : "Save"}</button>}
+        </form>
       </Section>
 
-      {/* System Health */}
-      <Section title="System health">
-        {!health ? (
-          <p className="text-sm text-slate-500">Checking services…</p>
-        ) : (
-          <div className="space-y-2">
-            <HealthRow label="Supabase" s={health.services.supabase} />
-            <HealthRow label="Vector store (Supabase pgvector)" s={health.services.vector_store} />
-            <HealthRow label="Helm Verifier" s={health.services.verifier} />
-            <HealthRow label={`Gemini (${health.services.gemini?.model ?? "—"})`} s={health.services.gemini} />
-            <HealthRow label={`Groq (Whisper + ${health.services.groq?.model ?? "LLM"})`} s={health.services.groq} />
-            <HealthRow label="Email" s={health.services.email} />
-          </div>
-        )}
-      </Section>
-
-      {/* Pipeline Configuration (read-only) */}
-      <Section title="Pipeline configuration">
-        <div className="space-y-2 text-sm text-slate-300">
-          <ConfigRow k="Embedding model" v="gemini-embedding-001 (3072d)" />
-          <ConfigRow k="Vector tables (pgvector)" v="item_embeddings, transcript_chunks, document_chunks" />
-          <ConfigRow k="Trust thresholds" v=">0.85 auto · 0.60–0.85 review · <0.60 quarantine" />
-          <ConfigRow k="Checks" v="Personal details, attacks on the AI, unsupported items, unsafe nudges" />
-          <ConfigRow k="Mastra workflows" v="6 registered" />
-          <ConfigRow k="Mastra agents" v="2 registered" />
-          <ConfigRow k="Mastra scorers" v="4 registered" />
-        </div>
-      </Section>
-
-      {/* Team */}
-      <Section title="Team members">
+      <Section title="People" note={`${users.length} in this workspace.`}>
         <InviteCard />
-        {users.length === 0 ? (
-          <p className="text-sm text-slate-500">No members yet.</p>
-        ) : (
-          <div className="divide-y divide-slate-800">
-            {users.map((u) => (
-              <div key={u.id} className="flex items-center justify-between gap-3 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-slate-100">{u.name}</p>
-                  <p className="truncate text-xs text-slate-500">{u.email}</p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <select
-                    value={u.role}
-                    disabled={demo}
-                    aria-label={`Role of ${u.name}`}
-                    onChange={(e) => changeRole(u.id, e.target.value)}
-                    className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs capitalize text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    {ROLES.map((r) => (
-                      <option key={r} value={r}>{r}</option>
-                    ))}
+        <ul className="divide-y divide-line">
+          {users.map((u) => (
+            <li key={u.id} className="flex flex-wrap items-center gap-3 py-3">
+              <Avatar name={u.name} size={36} />
+              <div className="min-w-48 flex-1"><p className="truncate font-medium text-ink">{u.name}</p><p className="truncate text-sm text-soft">{u.email}</p></div>
+              {lead && !demo ? (
+                <>
+                  <select value={u.role} aria-label={`Role of ${u.name}`} onChange={(e) => changeRole(u.id, e.target.value)} className={`${field} !w-auto`}>
+                    {Object.entries(ROLES).map(([r, label]) => <option key={r} value={r}>{label}</option>)}
                   </select>
-                  <button
-                    onClick={() => removeUser(u)}
-                    hidden={demo}
-                    className="rounded-lg px-2 py-1 text-xs text-red-400 hover:bg-red-950"
-                  >
-                    Remove
-                  </button>
-                </div>
-              </div>
+                  <button onClick={() => removeUser(u)} className={btn.danger}>Remove</button>
+                </>
+              ) : <span className="text-sm text-soft">{ROLES[u.role] ?? u.role}</span>}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      {lead && (
+        <Section title="More">
+          <ul className="space-y-3">
+            {MORE.map(({ href, icon: Icon, name, note }) => (
+              <li key={href}>
+                <Link href={href} className="flex items-center gap-4 rounded-2xl bg-panel px-5 py-4 hover:bg-fill">
+                  <Icon size={21} className="text-brand" aria-hidden />
+                  <span className="flex-1"><span className="block font-semibold text-ink">{name}</span><span className="text-sm text-soft">{note}</span></span>
+                  <ChevronRight size={18} className="text-soft" aria-hidden />
+                </Link>
+              </li>
             ))}
-          </div>
-        )}
-      </Section>
-
-      {/* Security & compliance */}
-      <Section title="Security & compliance">
-        <div className="space-y-2 text-sm text-slate-300">
-          <ConfigRow k="Rate limiting" v="60 req/min per IP on pipeline & search endpoints" />
-          <ConfigRow k="Transport security" v="All external API calls use HTTPS / TLS 1.3" />
-          <ConfigRow k="Encryption at rest" v="Supabase enforces AES-256" />
-          <ConfigRow k="PII handling" v="Hidden before storage and before any AI sees the text" />
-          <ConfigRow k="Input validation" v="Zod schema validation + XSS sanitization" />
-          <p className="pt-1 text-xs text-slate-600">
-            Full report:{" "}
-            <a href="/api/compliance/status" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">/api/compliance/status</a>
-            {" · "}
-            <a href="/api/architecture" target="_blank" rel="noreferrer" className="text-blue-400 hover:underline">/api/architecture</a>
-          </p>
-        </div>
-      </Section>
-
-      {/* Links to sub-pages */}
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Link href="/settings/integrations" className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 hover:border-slate-600">
-          <Plug className="text-blue-400" size={20} />
-          <div>
-            <p className="text-sm font-medium text-white">Integrations</p>
-            <p className="text-xs text-slate-500">Jira, Asana, Linear, Slack and Teams</p>
-          </div>
-        </Link>
-        <Link href="/settings/intelligence" className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 hover:border-slate-600">
-          <Brain className="text-blue-400" size={20} />
-          <div>
-            <p className="text-sm font-medium text-white">Intelligence</p>
-            <p className="text-xs text-slate-500">Adaptive thresholds & prompts</p>
-          </div>
-        </Link>
-        <Link href="/observability" className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 hover:border-slate-600">
-          <Plug className="text-blue-400" size={20} />
-          <div>
-            <p className="text-sm font-medium text-white">Observability</p>
-            <p className="text-xs text-slate-500">LLM traces, health, compliance</p>
-          </div>
-        </Link>
-      </div>
-    </div>
+          </ul>
+        </Section>
+      )}
+      {toast && <Toast kind={toast.ok ? "ok" : "err"}>{toast.text}</Toast>}
+    </Page>
   );
 }
 
-function StatusDot({ ok }: { ok: boolean }) {
-  return <span className={`inline-block h-2.5 w-2.5 rounded-full ${ok ? "bg-emerald-500" : "bg-red-500"}`} />;
-}
+const MORE = [
+  { href: "/settings/integrations", icon: Plug, name: "Connected tools", note: "Jira, Asana, Linear, Slack and Microsoft Teams" },
+  { href: "/observability", icon: Gauge, name: "Under the hood", note: "Every AI call, what is running, and how your data is kept" },
+];
 
-function HealthRow({ label, s }: { label: string; s?: ServiceHealth }) {
+function Section({ title, note, children }: { title: string; note?: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="flex items-center gap-2 text-sm text-slate-200">
-        <StatusDot ok={!!s?.ok} />
-        {label}
-      </span>
-      <span className="truncate text-xs text-slate-500">{s?.detail ?? "unknown"}</span>
-    </div>
-  );
-}
-
-function ConfigRow({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-800/60 pb-1.5">
-      <span className="text-xs font-medium text-slate-400">{k}</span>
-      <span className="text-right text-sm text-slate-200">{v}</span>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-5">
-      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-slate-400">{title}</h2>
-      {children}
+    <section className="grid gap-x-10 gap-y-4 border-t border-line py-8 first:border-0 first:pt-0 md:grid-cols-[14rem_1fr]">
+      <div><h2 className="text-lg font-semibold text-ink">{title}</h2>{note && <p className="text-sm text-soft">{note}</p>}</div>
+      <div className="min-w-0">{children}</div>
     </section>
-  );
-}
-
-function Labeled({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <label className="mb-1 block text-xs font-medium text-slate-400">{label}</label>
-      {children}
-    </div>
   );
 }

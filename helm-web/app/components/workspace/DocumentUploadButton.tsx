@@ -3,13 +3,16 @@ import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { btn } from "../ui";
 
 export default function DocumentUploadButton({
   projectId,
   onUploaded,
+  onError,
 }: {
   projectId: string;
   onUploaded: () => void;
+  onError: (text: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -34,14 +37,13 @@ export default function DocumentUploadButton({
 
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        alert("Upload failed: " + (data.error || "unknown error"));
+        onError(data.error || "Could not add the document.");
         return;
       }
 
       onUploaded();
-    } catch (err) {
-      console.error("Document upload failed:", err);
-      alert("Upload failed — see console for details.");
+    } catch {
+      onError("Could not add the document. Please try again.");
     } finally {
       setUploading(false);
     }
@@ -53,9 +55,9 @@ export default function DocumentUploadButton({
       <button
         onClick={() => inputRef.current?.click()}
         disabled={uploading}
-        className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className={btn.second}
       >
-        {uploading ? "Uploading…" : "Upload document"}
+        {uploading ? "Adding..." : "Add a document"}
       </button>
     </>
   );

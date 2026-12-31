@@ -1,29 +1,13 @@
 import Link from "next/link";
 
-export type Insight = {
-  id: string;
-  text: string;
-  /** Optional one-tap action. */
-  actionLabel?: string;
-  actionHref?: string;
-};
+export type Insight = { id: string; text: string; actionLabel?: string; actionHref?: string };
 
-/** A strategic-signal card with an optional one-tap action. */
+/** Something Helm noticed across meetings. */
 export default function InsightCard({ insight }: { insight: Insight }) {
   return (
-    <div className="flex items-start justify-between gap-3 rounded-xl border border-blue-800 bg-blue-950/50 p-4">
-      <p className="text-sm text-blue-100">
-        <span className="mr-1">💡</span>
-        {insight.text}
-      </p>
-      {insight.actionLabel && insight.actionHref && (
-        <Link
-          href={insight.actionHref}
-          className="shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
-        >
-          {insight.actionLabel}
-        </Link>
-      )}
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-panel px-4 py-3.5">
+      <p className="min-w-0 flex-1 text-ink">{insight.text}</p>
+      {insight.actionLabel && insight.actionHref && <Link href={insight.actionHref} className="shrink-0 text-sm font-semibold text-brand hover:underline">{insight.actionLabel}</Link>}
     </div>
   );
 }

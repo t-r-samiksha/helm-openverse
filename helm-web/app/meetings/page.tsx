@@ -1,278 +1,130 @@
 "use client";
-import { apiFetch } from "@/app/lib/apiFetch";
 
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ListChecks, Mic, Video, CalendarPlus, X } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CalendarPlus, Video } from "lucide-react";
+import { apiFetch } from "@/app/lib/apiFetch";
 import { supabase } from "@/lib/supabase";
-import MeetingHistoryList from "../components/meetings/MeetingHistoryList";
+import type { Item, Meeting } from "../components/types";
+import { Avatar, btn, Dialog, Empty, field, Loading, Page, Problem, Toast } from "../components/ui";
+import { PROJECT_ID } from "../lib/project";
+import { useRole } from "../lib/useRole";
 
-type Meeting = {
-  id: string;
-  title: string;
-  date: string;
-  source_type: string | null;
-  created_at: string;
-};
-type Project = { id: string; name: string };
-
-const PAGE_SIZE = 10;
+type Found = Pick<Item, "meeting_id" | "type" | "owner" | "status" | "review_state">;
+const SHOW = 12;
 
 export default function MeetingsPage() {
   const router = useRouter();
+  const { isManager } = useRole();
   const [meetings, setMeetings] = useState<Meeting[] | null>(null);
-  const [counts, setCounts] = useState<Map<string, number>>(new Map());
-  const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
+  const [found, setFound] = useState<Found[]>([]);
+  const [error, setError] = useState(false);
+  const [limit, setLimit] = useState(SHOW);
+  const [mode, setMode] = useState<"now" | "later" | null>(null);
+  const [title, setTitle] = useState("");
+  const [time, setTime] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [toast, setToast] = useState("");
 
-  // Host / schedule meeting modal.
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [modalMode, setModalMode] = useState<"host" | "schedule" | null>(null);
-  const [formTitle, setFormTitle] = useState("");
-  const [formProjectId, setFormProjectId] = useState("");
-  const [formTime, setFormTime] = useState("");
-  const [creating, setCreating] = useState(false);
-  const [modalError, setModalError] = useState<string | null>(null);
+  async function load() {
+    const [m, i] = await Promise.all([
+      supabase.from("meetings").select("*").order("date", { ascending: false }),
+      supabase.from("items").select("meeting_id, type, owner, status, review_state"),
+    ]);
+    setError(!!m.error);
+    setMeetings((m.data as Meeting[]) ?? []);
+    setFound((i.data as Found[]) ?? []);
+  }
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, []);
 
-  function openModal(mode: "host" | "schedule") {
-    setModalMode(mode);
-    setFormTitle("");
-    setFormTime("");
-    setModalError(null);
-    setFormProjectId((prev) => prev || projects[0]?.id || "");
+  function start(m: "now" | "later") {
+    setMode(m);
+    setTitle("");
+    setTime("");
+    setProblem("");
   }
 
-  async function createRoom() {
-    if (!formTitle.trim()) {
-      setModalError("Meeting title is required.");
-      return;
-    }
-    if (modalMode === "schedule" && !formTime) {
-      setModalError("Pick a date & time to schedule.");
-      return;
-    }
-    setCreating(true);
-    setModalError(null);
+  async function create(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setProblem("");
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      const startNow = modalMode === "host";
+      const now = mode === "now";
       const res = await apiFetch("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          project_id: formProjectId || projects[0]?.id || null,
-          scheduled_time: startNow ? null : formTime,
-          status: startNow ? "live" : "scheduled",
-          created_by: user?.id ?? null,
-          title: formTitle.trim(),
-        }),
+        body: JSON.stringify({ project_id: PROJECT_ID, scheduled_time: now ? null : new Date(time).toISOString(), status: now ? "live" : "scheduled", created_by: user?.id ?? null, title: title.trim() }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.jitsi_room_name) {
-        throw new Error(data.error || "Could not create the room.");
-      }
-      // Mark this browser as host so recording auto-starts on the room page.
-      try {
-        localStorage.setItem(`helm_host_${data.jitsi_room_name}`, "1");
-      } catch {
-        /* ignore */
-      }
-      if (startNow) {
-        router.push(`/rooms/${data.jitsi_room_name}`);
-      } else {
-        setModalMode(null);
-        setError(null);
-      }
-    } catch (e) {
-      setModalError(e instanceof Error ? e.message : "Failed to create room.");
+      const room = await res.json();
+      if (!res.ok || !room.jitsi_room_name) throw new Error(room.error);
+      // Remembers who hosts, so recording starts by itself in the room.
+      try { localStorage.setItem(`helm_host_${room.jitsi_room_name}`, "1"); } catch { /* storage blocked */ }
+      if (now) return router.push(`/rooms/${room.jitsi_room_name}`);
+      setMode(null);
+      setToast("Meeting scheduled. It is on the calendar.");
+      setTimeout(() => setToast(""), 4000);
+    } catch (err) {
+      setProblem(err instanceof Error && err.message ? err.message : "Could not create the meeting. Please try again.");
     } finally {
-      setCreating(false);
+      setBusy(false);
     }
   }
-
-  async function load() {
-    const [meetRes, itemsRes] = await Promise.all([
-      supabase.from("meetings").select("*").order("created_at", { ascending: false }),
-      supabase.from("items").select("meeting_id"),
-    ]);
-    if (meetRes.error) {
-      setError(meetRes.error.message);
-      setMeetings([]);
-      return;
-    }
-    setError(null);
-    setMeetings((meetRes.data as Meeting[]) ?? []);
-    const c = new Map<string, number>();
-    (itemsRes.data ?? []).forEach((r: { meeting_id: string }) =>
-      c.set(r.meeting_id, (c.get(r.meeting_id) ?? 0) + 1)
-    );
-    setCounts(c);
-  }
-
-  useEffect(() => {
-    // Initial data fetch on mount is a legitimate effect use.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    load();
-    supabase
-      .from("projects")
-      .select("id, name")
-      .then(({ data }) => {
-        const list = (data as Project[]) ?? [];
-        setProjects(list);
-        setFormProjectId((prev) => prev || list[0]?.id || "");
-      });
-  }, []);
-
-  const total = meetings?.length ?? 0;
-  const pageCount = Math.ceil(total / PAGE_SIZE);
-  const paged = (meetings ?? []).slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 md:px-6">
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-white">Meetings</h1>
-          <p className="mt-1 text-sm text-slate-400">All processed meetings, newest first.</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/meetings/next"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-medium text-slate-200 hover:bg-slate-800"
-          >
-            <ListChecks size={15} /> Open next meeting
-          </Link>
-          <button
-            onClick={() => openModal("host")}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-700"
-          >
-            <Video size={15} /> Host meeting
-          </button>
-          <button
-            onClick={() => openModal("schedule")}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-sm font-medium text-slate-200 hover:bg-slate-800"
-          >
-            <CalendarPlus size={15} /> Schedule
-          </button>
-        </div>
-      </div>
+    <Page title="Meetings" intro="Every conversation Helm has read, and what came out of it."
+      actions={<>
+        <button onClick={() => start("later")} className={btn.second}><CalendarPlus size={17} aria-hidden />Schedule</button>
+        <button onClick={() => start("now")} className={btn.primary}><Video size={18} aria-hidden />Meet now</button>
+      </>}>
+      <Link href="/meetings/next" className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-brand-tint px-5 py-4 hover:ring-2 hover:ring-brand">
+        <span><b className="block font-semibold text-ink">Meeting your team soon?</b><span className="text-sm text-ink-2">See what was promised last time, what is late and what changed.</span></span>
+        <span className="font-semibold text-brand">Get the opener</span>
+      </Link>
 
-      {/* Host / schedule modal */}
-      {modalMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={() => !creating && setModalMode(null)}>
-          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-slate-900 p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">
-                {modalMode === "host" ? "Host a meeting now" : "Schedule a meeting"}
-              </h2>
-              <button onClick={() => !creating && setModalMode(null)} className="text-slate-500 hover:text-slate-300">
-                <X size={18} />
-              </button>
-            </div>
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-400">Meeting title</label>
-                <input
-                  value={formTitle}
-                  onChange={(e) => setFormTitle(e.target.value)}
-                  placeholder="Sprint planning"
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-              {projects.length > 0 && (
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-400">Workspace</label>
-                  <select
-                    value={formProjectId}
-                    onChange={(e) => setFormProjectId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    {projects.map((p) => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              {modalMode === "schedule" && (
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-400">Date & time</label>
-                  <input
-                    type="datetime-local"
-                    value={formTime}
-                    onChange={(e) => setFormTime(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  />
-                </div>
-              )}
-              {modalError && <p className="text-xs text-red-400">{modalError}</p>}
-              <button
-                onClick={createRoom}
-                disabled={creating}
-                className="w-full rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                {creating ? "Creating…" : modalMode === "host" ? "Start & join now" : "Schedule meeting"}
-              </button>
-            </div>
-          </div>
-        </div>
+      {error ? <Problem retry={load}>Could not load the meetings.</Problem> : meetings === null ? <Loading /> : meetings.length === 0 ? (
+        <Empty title="No meetings yet" action={isManager && <Link href="/upload" className={btn.primary}>Add a meeting</Link>}>Paste a transcript, upload a recording, or meet inside Helm.</Empty>
+      ) : (
+        <ul className="divide-y divide-line border-y border-line">
+          {meetings.slice(0, limit).map((m) => {
+            const own = found.filter((i) => i.meeting_id === m.id && i.review_state === "auto");
+            const tasks = own.filter((i) => i.type === "action_item");
+            const done = tasks.filter((i) => i.status === "done").length;
+            const people = [...new Set(own.map((i) => i.owner).filter((o): o is string => !!o))];
+            const date = new Date(m.date || m.created_at);
+            return (
+              <li key={m.id}>
+                <Link href={`/meetings/${m.id}`} className="group grid grid-cols-[3.5rem_minmax(0,1fr)] items-center gap-x-5 gap-y-2 px-2 py-4 hover:bg-panel sm:grid-cols-[3.5rem_minmax(0,1fr)_6rem_10rem]">
+                  <span className="text-center leading-none"><span className="block text-2xl font-semibold text-ink">{date.getDate()}</span><span className="mt-1 block text-sm text-soft">{date.toLocaleDateString("en-IN", { month: "short" })}</span></span>
+                  <span className="min-w-0"><span className="block truncate text-lg font-medium text-ink group-hover:underline">{m.title}</span><span className="text-sm text-soft">{own.length - tasks.length} {own.length - tasks.length === 1 ? "decision" : "decisions"}{m.source_type === "live" ? ", recorded in Helm" : ""}</span></span>
+                  <span className="hidden -space-x-1.5 sm:flex" aria-label={people.join(", ")}>{people.slice(0, 4).map((p) => <span key={p} className="rounded-full ring-2 ring-page"><Avatar name={p} size={28} /></span>)}</span>
+                  <span className="col-start-2 text-sm text-soft sm:col-start-4">
+                    {tasks.length === 0 ? "No tasks" : <>{done} of {tasks.length} tasks done<span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-fill"><span className="block h-full rounded-full bg-ok" style={{ width: `${(done / tasks.length) * 100}%` }} /></span></>}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       )}
+      {meetings && meetings.length > limit && <button onClick={() => setLimit(limit + SHOW)} className={`${btn.second} mt-5`}>Show older meetings</button>}
 
-      {meetings === null && !error && (
-        <div className="space-y-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-20 animate-pulse rounded-xl bg-slate-900" />
-          ))}
-        </div>
+      {mode && (
+        <Dialog title={mode === "now" ? "Meet now" : "Schedule a meeting"} onClose={() => !busy && setMode(null)}>
+          <form onSubmit={create} className="space-y-4">
+            <label className="block text-sm font-medium text-ink">What is it about?<input required value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Sponsor catch-up" className={`${field} mt-1.5`} /></label>
+            {mode === "later" && <label className="block text-sm font-medium text-ink">When?<input required type="datetime-local" value={time} onChange={(e) => setTime(e.target.value)} className={`${field} mt-1.5`} /></label>}
+            {problem && <Problem>{problem}</Problem>}
+            <button disabled={busy} className={`${btn.primary} w-full`}>{busy ? "One moment..." : mode === "now" ? "Open the room" : "Schedule"}</button>
+          </form>
+        </Dialog>
       )}
-
-      {error && (
-        <div className="rounded-xl border border-red-800 bg-red-950 p-6 text-center">
-          <p className="text-sm text-red-300">Failed to load meetings: {error}</p>
-          <button onClick={load} className="mt-3 rounded-lg bg-red-800 px-4 py-1.5 text-sm text-red-100 hover:bg-red-700">
-            Retry
-          </button>
-        </div>
-      )}
-
-      {meetings && meetings.length === 0 && !error && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 py-16 text-center">
-          <Mic className="mx-auto mb-3 text-slate-600" size={40} />
-          <p className="font-medium text-slate-300">No meetings yet</p>
-          <p className="mt-1 text-sm text-slate-500">Upload your first transcript to get started.</p>
-          <a href="/upload" className="mt-4 inline-block rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
-            Upload transcript
-          </a>
-        </div>
-      )}
-
-      {meetings && meetings.length > 0 && (
-        <>
-          <MeetingHistoryList meetings={paged} counts={counts} />
-
-          {pageCount > 1 && (
-            <div className="mt-6 flex items-center justify-center gap-3">
-              <button
-                onClick={() => setPage((p) => Math.max(0, p - 1))}
-                disabled={page === 0}
-                className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-700 disabled:opacity-40"
-              >
-                ← Prev
-              </button>
-              <span className="text-sm text-slate-400">
-                Page {page + 1} of {pageCount}
-              </span>
-              <button
-                onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
-                disabled={page >= pageCount - 1}
-                className="rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-slate-300 hover:bg-slate-700 disabled:opacity-40"
-              >
-                Next →
-              </button>
-            </div>
-          )}
-        </>
-      )}
-    </div>
+      {toast && <Toast>{toast}</Toast>}
+    </Page>
   );
 }
-

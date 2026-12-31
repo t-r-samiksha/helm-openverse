@@ -1,13 +1,12 @@
 "use client";
 import { apiFetch } from "@/app/lib/apiFetch";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { Video } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-
-type Project = { id: string; name: string };
+import { btn, field, Page, Problem } from "../../components/ui";
+import { PROJECT_ID } from "../../lib/project";
 
 // Fallback name used only if the rooms API is unreachable — the room still
 // works via public Jitsi even without a persisted `rooms` row in that case.
@@ -19,41 +18,26 @@ function slugRoom(title: string) {
 export default function NewRoomPage() {
   const router = useRouter();
   const [title, setTitle] = useState("");
-  const [projects, setProjects] = useState<Project[]>([]);
-  const [projectId, setProjectId] = useState("");
   const [scheduledTime, setScheduledTime] = useState("");
   const [creating, setCreating] = useState(false);
-
-  useEffect(() => {
-    supabase
-      .from("projects")
-      .select("id, name")
-      .then(({ data }) => {
-        const list = (data as Project[]) ?? [];
-        setProjects(list);
-        if (list[0]) setProjectId(list[0].id);
-      });
-  }, []);
+  const [error, setError] = useState("");
+  const [later, setLater] = useState(false);
 
   async function create(startNow: boolean) {
     if (!title.trim()) return;
     setCreating(true);
 
-    // The server is the source of truth for the room name — join whatever
-    // name it actually persisted, so the `rooms` row always matches the real
-    // Jitsi room (previously the client joined its own name while the server
-    // silently generated a different one, so calendar/workspace lookups for
-    // that room never resolved).
+    // Join whatever name the server saved, so the room and its record always match.
     let roomName = slugRoom(title);
     try {
-      // The starter of the meeting becomes its host (Helm-level admin).
+      // Whoever starts the meeting is its host.
       const { data: { user } } = await supabase.auth.getUser();
       const res = await apiFetch("/api/rooms", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          project_id: projectId || null,
-          scheduled_time: startNow ? null : scheduledTime || null,
+          project_id: PROJECT_ID,
+          scheduled_time: startNow ? null : new Date(scheduledTime).toISOString(),
           status: startNow ? "live" : "scheduled",
           created_by: user?.id ?? null,
           title: title.trim(),
@@ -62,13 +46,16 @@ export default function NewRoomPage() {
       if (res.ok) {
         const data = await res.json();
         if (data.jitsi_room_name) roomName = data.jitsi_room_name;
-      }
+      } else if (!startNow) throw new Error();
     } catch {
-      /* API unreachable — fall back to the locally-generated name so the room still works */
+      // Starting now still works without a saved record. Scheduling does not.
+      if (!startNow) {
+        setCreating(false);
+        return setError("Could not schedule the meeting. Please try again.");
+      }
     }
 
-    // Mark this browser as the meeting's host — the starter is the host with no
-    // separate login, and independent of the rooms.created_by column.
+    // Remember on this device who the host is.
     try {
       localStorage.setItem(`helm_host_${roomName}`, "1");
     } catch {
@@ -78,77 +65,22 @@ export default function NewRoomPage() {
     if (startNow) {
       router.push(`/rooms/${roomName}`);
     } else {
-      alert("Meeting scheduled — it will appear on the calendar.");
       router.push("/calendar");
     }
   }
 
   return (
-    <div className="mx-auto max-w-lg px-4 py-6 md:px-6">
-      <Link href="/calendar" className="mb-4 inline-flex items-center gap-1 text-sm text-slate-400 hover:text-slate-200">
-        <ArrowLeft size={16} /> Calendar
-      </Link>
-      <h1 className="mb-6 text-xl font-semibold text-white">New meeting room</h1>
-
-      <div className="space-y-4 rounded-2xl border border-slate-800 bg-slate-900 p-5">
-        <Field label="Meeting title">
-          <input
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="Sprint planning"
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </Field>
-
-        {projects.length > 0 && (
-          <Field label="Workspace">
-            <select
-              value={projectId}
-              onChange={(e) => setProjectId(e.target.value)}
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>{p.name}</option>
-              ))}
-            </select>
-          </Field>
-        )}
-
-        <Field label="Schedule for (optional)">
-          <input
-            type="datetime-local"
-            value={scheduledTime}
-            onChange={(e) => setScheduledTime(e.target.value)}
-            className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </Field>
-
-        <div className="flex gap-2 pt-2">
-          <button
-            onClick={() => create(true)}
-            disabled={creating || !title.trim()}
-            className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            Start now
-          </button>
-          <button
-            onClick={() => create(false)}
-            disabled={creating || !title.trim() || !scheduledTime}
-            className="flex-1 rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-40"
-          >
-            Schedule
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <label className="mb-1 block text-xs font-medium text-slate-400">{label}</label>
-      {children}
-    </div>
+    <Page title="Meet now" intro="Talk in the browser. When you end the meeting, Helm writes the notes for you." back={{ href: "/meetings", label: "Meetings" }}>
+      <form className="max-w-lg space-y-5" onSubmit={(e) => { e.preventDefault(); create(!later); }}>
+        <label className="block text-sm font-medium text-ink">Name of the meeting
+          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Sponsor meeting" className={`${field} mt-1.5 text-base`} />
+        </label>
+        <label className="flex items-center gap-2.5 text-ink"><input type="checkbox" checked={later} onChange={(e) => setLater(e.target.checked)} className="size-4.5 accent-brand" />Plan it for later</label>
+        {later && <label className="block text-sm font-medium text-ink">Day and time<input type="datetime-local" value={scheduledTime} onChange={(e) => setScheduledTime(e.target.value)} className={`${field} mt-1.5 text-base`} /></label>}
+        {error && <Problem>{error}</Problem>}
+        <button disabled={creating || !title.trim() || (later && !scheduledTime)} className={`${btn.primary} px-6 py-3 text-base`}>{!later && <Video size={18} aria-hidden />}{creating ? "One moment..." : later ? "Put it on the calendar" : "Start the meeting"}</button>
+        <p className="text-sm text-soft">Your browser will ask to use the microphone. Tell everyone that the meeting is recorded.</p>
+      </form>
+    </Page>
   );
 }

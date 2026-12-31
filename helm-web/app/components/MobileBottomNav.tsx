@@ -2,48 +2,27 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, ListTodo, Search, MessageSquare, Menu } from "lucide-react";
+import { House, ListTodo, Menu, MessageSquare, Mic } from "lucide-react";
 import { isActive } from "./nav";
 
 const PRIMARY = [
-  { label: "Home", href: "/", icon: LayoutDashboard },
-  { label: "Items", href: "/items", icon: ListTodo },
-  { label: "Search", href: "/search", icon: Search },
+  { label: "Home", href: "/", icon: House },
+  { label: "Tasks", href: "/items", icon: ListTodo },
+  { label: "Meetings", href: "/meetings", icon: Mic },
   { label: "Chat", href: "/chat", icon: MessageSquare },
 ];
+const tab = "flex flex-1 flex-col items-center gap-0.5 py-2 text-xs";
 
-/**
- * Bottom navigation for mobile (<768px). Shows the primary destinations plus
- * a "More" button that opens the full sidebar drawer.
- */
+/** Bottom menu on phones. "More" opens the full side menu. */
 export default function MobileBottomNav({ onMore }: { onMore: () => void }) {
   const pathname = usePathname();
-
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-slate-800 bg-slate-900 md:hidden">
-      {PRIMARY.map((item) => {
-        const active = isActive(pathname, item.href);
-        const Icon = item.icon;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] ${
-              active ? "text-blue-400" : "text-slate-400"
-            }`}
-          >
-            <Icon size={20} />
-            {item.label}
-          </Link>
-        );
+    <nav aria-label="Quick" className="fixed inset-x-0 bottom-0 z-20 flex border-t border-line bg-page md:hidden">
+      {PRIMARY.map(({ href, label, icon: Icon }) => {
+        const active = isActive(pathname, href);
+        return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={`${tab} ${active ? "font-semibold text-brand" : "text-soft"}`}><Icon size={21} aria-hidden />{label}</Link>;
       })}
-      <button
-        onClick={onMore}
-        className="flex flex-1 flex-col items-center gap-0.5 py-2 text-[10px] text-slate-400"
-      >
-        <Menu size={20} />
-        More
-      </button>
+      <button onClick={onMore} className={`${tab} text-soft`}><Menu size={21} aria-hidden />More</button>
     </nav>
   );
 }

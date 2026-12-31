@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { apiFetch } from "@/app/lib/apiFetch";
+import { INTEGRATIONS } from "../landing/content";
+import { LOGOS } from "../landing/logos";
 
 type Links = Record<string, { key: string; url: string }>;
 const TRACKERS = ["Jira", "Asana", "Linear"];
@@ -40,20 +42,24 @@ export default function SendTask({ itemId, links, canSend }: { itemId: string; l
   const names = Object.keys(sent);
   if (!names.length && !canSend) return null;
   return (
-    <div className="mb-5">
-      <p className="mb-2 text-sm font-medium text-slate-300">In your other tools</p>
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="border-t border-line pt-4">
+      <h2 className="text-sm font-semibold text-ink">In your other tools</h2>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {names.map((t) => (
-          <a key={t} href={sent[t].url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-slate-800 px-3 py-1.5 text-sm text-blue-300 hover:bg-slate-700">
-            {t === "Asana" ? "Asana" : `${t} ${sent[t].key}`} <ExternalLink size={14} />
+          <a key={t} href={sent[t].url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-page px-3 py-2 text-sm font-semibold text-ink hover:ring-2 hover:ring-brand">
+            <Logo tool={t} />{t === "Asana" ? "Open in Asana" : sent[t].key}<ExternalLink size={14} className="text-soft" aria-hidden />
           </a>
         ))}
         {tools?.filter((t) => !sent[t]).map((t) => (
-          <button key={t} onClick={() => send(t)} disabled={!!busy} className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-200 hover:bg-slate-800 disabled:opacity-50">{busy === t ? "Sending..." : `Send to ${t}`}</button>
+          <button key={t} onClick={() => send(t)} disabled={!!busy} className="inline-flex items-center gap-2 rounded-lg bg-page px-3 py-2 text-sm font-semibold text-ink ring-1 ring-line-2 hover:ring-2 hover:ring-brand disabled:opacity-50"><Logo tool={t} />{busy === t ? "Sending..." : `Send to ${t}`}</button>
         ))}
-        {tools?.length === 0 && !names.length && <Link href="/settings/integrations" className="text-sm text-blue-400 hover:underline">Connect Jira, Asana or Linear</Link>}
+        {tools?.length === 0 && !names.length && <Link href="/settings/integrations" className="text-sm font-medium text-brand hover:underline">Connect Jira, Asana or Linear</Link>}
       </div>
-      {error && <p role="alert" className="mt-2 text-sm text-red-300">{error}</p>}
+      {error && <p role="alert" className="mt-2 text-sm text-bad">{error}</p>}
     </div>
   );
+}
+
+function Logo({ tool }: { tool: string }) {
+  return <svg viewBox="0 0 24 24" width="16" height="16" fill={INTEGRATIONS.find((i) => i.name === tool)?.color} aria-hidden><path d={LOGOS[tool]} /></svg>;
 }

@@ -4,8 +4,7 @@ import { apiFetch } from "@/app/lib/apiFetch";
 import { useManagerGuard } from "../lib/useRole";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Activity, Cpu, Clock, AlertTriangle, ExternalLink } from "lucide-react";
+import { btn, Page } from "../components/ui";
 
 type Trace = {
   id: string;
@@ -33,12 +32,29 @@ type Health = {
   node_version: string;
   last_llm_activity: string | null;
 };
+type Service = { ok: boolean; detail: string };
+const SERVICES: [string, string, string][] = [
+  ["supabase", "Database and sign-in", "Supabase"],
+  ["vector_store", "Search memory", "Supabase pgvector"],
+  ["groq", "Speech to text and answers", "Groq, running Whisper and gpt-oss-120b"],
+  ["verifier", "Second opinion on every task", "Adaption Labs, with Groq as backup"],
+  ["gemini", "Finding related tasks by meaning", "Gemini embeddings"],
+  ["email", "Reminder emails", "Resend"],
+];
+const SAFETY = [
+  ["Private details", "Phone numbers, emails and card numbers are hidden before storage and before any AI reads the text."],
+  ["Commands hidden in a meeting", "Text that tries to give the AI orders is spotted and ignored."],
+  ["Unproven tasks", "Over 0.85 trust goes to the board, 0.60 to 0.85 asks the lead, and anything lower is held back."],
+  ["Connections", "Everything travels over HTTPS, and the database is encrypted where it is stored."],
+  ["Abuse", "Each visitor can make 60 requests a minute to the meeting and search features."],
+];
 
 export default function ObservabilityPage() {
   useManagerGuard();
   const [traces, setTraces] = useState<Trace[]>([]);
   const [stats, setStats] = useState<Stats | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
+  const [services, setServices] = useState<Record<string, Service> | null>(null);
 
   async function load() {
     try {
@@ -55,110 +71,66 @@ export default function ObservabilityPage() {
   }
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
+    apiFetch("/api/settings/health").then((r) => r.json()).then((d) => setServices(d.services ?? null)).catch(() => {});
     const id = setInterval(load, 5000);
     return () => clearInterval(id);
   }, []);
 
   const statusColor = (s: string) =>
-    s === "success" ? "text-emerald-400" : s === "rate_limited" ? "text-amber-400" : "text-red-400";
+    s === "success" ? "text-ok" : s === "rate_limited" ? "text-warn" : "text-bad";
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 md:px-6">
-      <div className="mb-1 flex items-center gap-2">
-        <Activity size={20} className="text-blue-400" />
-        <h1 className="text-xl font-semibold text-white">Observability</h1>
-      </div>
-      <p className="mb-6 text-sm text-slate-400">
-        Live LLM call tracing, aggregate stats, and system health.{" "}
-        <a href="/api/compliance/status" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-400 hover:underline">
-          Compliance report <ExternalLink size={12} />
-        </a>
-        {" · "}
-        <a href="/api/architecture" target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-blue-400 hover:underline">
-          Architecture <ExternalLink size={12} />
-        </a>
-      </p>
-
-      {/* Aggregate stats */}
-      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="LLM calls (last 100)" value={stats?.total_calls ?? 0} icon={<Activity size={15} />} />
-        <Stat label="Avg latency" value={`${stats?.avg_latency_ms ?? 0} ms`} icon={<Clock size={15} />} />
-        <Stat label="Error rate" value={`${Math.round((stats?.error_rate ?? 0) * 100)}%`} icon={<AlertTriangle size={15} />} />
-        <Stat label="Rate-limit hits" value={stats?.rate_limit_hits ?? 0} icon={<AlertTriangle size={15} />} />
-        <Stat label="Input tokens" value={stats?.total_input_tokens ?? 0} />
-        <Stat label="Output tokens" value={stats?.total_output_tokens ?? 0} />
-        <Stat label="Models" value={(stats?.models_used ?? []).join(", ") || "—"} />
-        <Stat
-          label="Uptime"
-          value={health ? `${Math.floor(health.uptime_seconds / 60)}m` : "—"}
-          icon={<Cpu size={15} />}
-        />
+    <Page wide title="Under the hood" back={{ href: "/settings", label: "Settings" }} intro="What is running, every AI call it makes, and how your data is kept."
+      actions={<><a href="/api/architecture" target="_blank" rel="noreferrer" className={btn.second}>Architecture (JSON)</a><a href="/api/compliance/status" target="_blank" rel="noreferrer" className={btn.second}>Safety report (JSON)</a></>}>
+      <div className="grid gap-x-12 gap-y-10 lg:grid-cols-2">
+        <section>
+          <h2 className="text-lg font-semibold text-ink">What is running</h2>
+          <ul className="mt-2 divide-y divide-line">
+            {SERVICES.map(([key, name, by]) => {
+              const s = services?.[key];
+              return (
+                <li key={key} className="flex items-start gap-3 py-3">
+                  <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${!s ? "bg-line-2" : s.ok ? "bg-ok" : "bg-bad"}`} aria-hidden />
+                  <p className="min-w-0"><span className="font-medium text-ink">{name}</span><span className="block text-sm break-words text-soft">{by}{s && !s.ok && <span className="block text-bad">{s.detail}</span>}</span></p>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+        <section>
+          <h2 className="text-lg font-semibold text-ink">How your data is kept</h2>
+          <dl className="mt-2 divide-y divide-line">{SAFETY.map(([a, b]) => <div key={a} className="py-3"><dt className="font-medium text-ink">{a}</dt><dd className="text-sm text-soft">{b}</dd></div>)}</dl>
+        </section>
       </div>
 
-      {/* System health */}
-      {health && (
-        <div className="mb-6 rounded-2xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
-          <span className="font-medium text-white">System health:</span>{" "}
-          RSS {health.memory.rss_mb} MB · heap {health.memory.heap_used_mb}/{health.memory.heap_total_mb} MB ·
-          Node {health.node_version} · last LLM activity {health.last_llm_activity ? new Date(health.last_llm_activity).toLocaleTimeString() : "none yet"}
-        </div>
-      )}
-
-      {/* Traces table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-800 bg-slate-900">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-slate-800 text-slate-500">
-            <tr>
-              <th className="px-3 py-2">Time</th>
-              <th className="px-3 py-2">Endpoint</th>
-              <th className="px-3 py-2">Model</th>
-              <th className="px-3 py-2">Latency</th>
-              <th className="px-3 py-2">Tokens (in/out)</th>
-              <th className="px-3 py-2">Status</th>
-              <th className="px-3 py-2">Prompt hash</th>
-            </tr>
-          </thead>
-          <tbody>
-            {traces.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
-                  No LLM calls traced yet. Run a search in “Ask” mode to generate traces.
-                </td>
-              </tr>
-            ) : (
-              traces.map((t) => (
-                <tr key={t.id} className="border-b border-slate-800/60">
-                  <td className="px-3 py-2 text-slate-400">{new Date(t.timestamp).toLocaleTimeString()}</td>
-                  <td className="px-3 py-2 font-mono text-slate-300">{t.endpoint}</td>
-                  <td className="px-3 py-2 text-slate-300">{t.model}</td>
-                  <td className="px-3 py-2 text-slate-300">{t.latency_ms} ms</td>
-                  <td className="px-3 py-2 text-slate-400">{t.input_tokens}/{t.output_tokens}</td>
-                  <td className={`px-3 py-2 font-medium ${statusColor(t.status)}`}>{t.status}</td>
-                  <td className="px-3 py-2 font-mono text-slate-600">{t.prompt_hash}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <p className="mt-4 text-xs text-slate-600">
-        Traces are held in-process (last 1000). Production would export to an OpenTelemetry collector.{" "}
-        <Link href="/settings" className="text-blue-400 hover:underline">System settings →</Link>
-      </p>
-    </div>
-  );
-}
-
-function Stat({ label, value, icon }: { label: string; value: string | number; icon?: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
-      <div className="mb-1 flex items-center gap-1.5 text-xs text-slate-500">
-        {icon}
-        {label}
-      </div>
-      <div className="truncate text-lg font-semibold text-white">{value}</div>
-    </div>
+      <section className="mt-12">
+        <h2 className="text-lg font-semibold text-ink">Recent AI calls</h2>
+        <p className="text-soft">
+          {stats?.total_calls ? `${stats.total_calls} calls, ${(stats.avg_latency_ms / 1000).toFixed(1)} seconds each on average, ${Math.round(stats.error_rate * 100)}% failed, ${(stats.total_input_tokens + stats.total_output_tokens).toLocaleString("en-IN")} tokens in total.` : "None since the server started. Ask Helm a question and it shows up here."}
+          {health && ` This server has been awake for ${Math.max(1, Math.floor(health.uptime_seconds / 60))} minutes.`}
+        </p>
+        {traces.length > 0 && (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-left text-sm whitespace-nowrap">
+              <thead><tr className="border-b border-line-2 text-soft">{["When", "What for", "Model", "Took", "Tokens in and out", "Result"].map((h) => <th key={h} scope="col" className="py-2 pr-6 font-medium">{h}</th>)}</tr></thead>
+              <tbody>
+                {traces.map((t) => (
+                  <tr key={t.id} className="border-b border-line text-ink-2">
+                    <td className="py-2.5 pr-6 text-soft">{new Date(t.timestamp).toLocaleTimeString("en-IN")}</td>
+                    <td className="py-2.5 pr-6 text-ink">{t.endpoint}</td>
+                    <td className="py-2.5 pr-6">{t.model}</td>
+                    <td className="py-2.5 pr-6 tabular-nums">{(t.latency_ms / 1000).toFixed(1)} s</td>
+                    <td className="py-2.5 pr-6 tabular-nums">{t.input_tokens} and {t.output_tokens}</td>
+                    <td className={`py-2.5 font-medium ${statusColor(t.status)}`}>{t.status === "success" ? "Worked" : t.status === "rate_limited" ? "Had to wait" : "Failed"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </Page>
   );
 }

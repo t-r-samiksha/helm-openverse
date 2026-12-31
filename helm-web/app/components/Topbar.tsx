@@ -1,102 +1,74 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
-import { Menu } from "lucide-react";
-import type { User } from "@supabase/supabase-js";
-import { supabase } from "@/lib/supabase";
-import { labelForPath } from "./nav";
-import NotificationBell from "./NotificationBell";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Menu, Search } from "lucide-react";
 import { signOut, useWorkspace } from "../lib/project";
+import { useRole } from "../lib/useRole";
+import NotificationBell from "./NotificationBell";
+import { Avatar } from "./ui";
 
-/**
- * Full-width top bar: breadcrumb on the left, notifications + user avatar on
- * the right, hamburger on mobile to open the sidebar.
- */
+/** Ask box, alerts and your account. "/" jumps to the ask box. */
 export default function Topbar({ onMenu }: { onMenu: () => void }) {
-  const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
   const workspace = useWorkspace();
+  const { name, email, isManager } = useRole();
+  const [question, setQuestion] = useState("");
+  const [open, setOpen] = useState(false);
+  const ask = useRef<HTMLInputElement>(null);
+  const account = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => setUser(data.user));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, session) =>
-      setUser(session?.user ?? null)
-    );
-    return () => sub.subscription.unsubscribe();
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "/" || (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+      e.preventDefault();
+      ask.current?.focus();
+    };
+    const away = (e: MouseEvent) => !account.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("keydown", key);
+    document.addEventListener("mousedown", away);
+    return () => { window.removeEventListener("keydown", key); document.removeEventListener("mousedown", away); };
   }, []);
 
-  async function leave() {
+  async function leave(to: string) {
     await signOut();
-    router.push("/login");
+    router.push(to);
   }
 
-  const email = user?.email ?? "";
-  const initial = email ? email[0]!.toUpperCase() : "?";
-
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b border-[var(--border-primary)] bg-[var(--bg-secondary)] px-4 md:px-6">
-      <div className="flex items-center gap-3">
-        <button
-          onClick={onMenu}
-          className="rounded-md p-2 text-slate-400 hover:bg-slate-800 hover:text-slate-100 md:hidden"
-          aria-label="Open navigation"
-        >
-          <Menu size={20} />
-        </button>
-        {/* Breadcrumb */}
-        <nav className="flex items-center text-sm">
-          <span className="font-display text-slate-500">{workspace?.name ?? "Helm"}</span>
-          <span className="mx-2 text-slate-700">/</span>
-          <span className="font-medium text-slate-100">{labelForPath(pathname)}</span>
-        </nav>
-      </div>
-
-      <div className="flex items-center gap-2">
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-page px-4 md:px-10">
+      <button onClick={onMenu} className="-ml-1 rounded-lg p-2 text-ink hover:bg-fill md:hidden" aria-label="Open menu"><Menu size={22} /></button>
+      <form role="search" className="relative min-w-0 max-w-xl flex-1" onSubmit={(e) => {
+        e.preventDefault();
+        if (!question.trim()) return;
+        router.push(`/search?q=${encodeURIComponent(question.trim())}`);
+        setQuestion("");
+        ask.current?.blur();
+      }}>
+        <Search size={18} className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-soft" aria-hidden />
+        <input ref={ask} value={question} onChange={(e) => setQuestion(e.target.value)} aria-label="Ask about your meetings" placeholder="Ask about any meeting"
+          className="w-full rounded-full border border-transparent bg-panel py-2 pr-4 pl-10 text-sm text-ink placeholder:text-soft hover:border-line-2 focus:border-brand focus:bg-page focus:outline-none focus:ring-2 focus:ring-brand" />
+      </form>
+      <div className="ml-auto flex items-center gap-2">
         {workspace?.isDemo && (
-          <button onClick={async () => { await signOut(); router.push("/signup"); }} className="rounded-lg bg-blue-950 px-3 py-1.5 text-sm text-blue-200 hover:bg-blue-900">
-            Demo<span className="hidden sm:inline">. Create your own workspace</span>
+          <button onClick={() => leave("/signup")} className="rounded-full bg-brand-tint px-3.5 py-1.5 text-sm font-semibold text-brand hover:bg-brand-line">
+            Demo<span className="hidden lg:inline">: create your own workspace</span>
           </button>
         )}
         <NotificationBell />
-
-        {/* User avatar + menu */}
-        <div className="relative">
-          <button
-            onClick={() => setMenuOpen((o) => !o)}
-            className="flex h-8 w-8 items-center justify-center rounded-full font-mono text-[13px] font-semibold"
-            style={{ background: "var(--accent-muted)", color: "var(--accent)" }}
-            aria-label="Account menu"
-          >
-            {initial}
-          </button>
-          {menuOpen && (
-            <div
-              className="absolute right-0 z-50 mt-2 w-56 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-xl"
-              onMouseLeave={() => setMenuOpen(false)}
-            >
-              <div className="border-b border-slate-800 px-4 py-3">
-                <p className="truncate text-sm font-medium text-slate-200">
-                  {email || "Not signed in"}
-                </p>
+        <div className="relative" ref={account}>
+          <button onClick={() => setOpen(!open)} aria-label="Your account" aria-expanded={open} className="flex rounded-full"><Avatar name={name || email || null} size={34} /></button>
+          {open && (
+            <div className="absolute right-0 z-50 mt-2 w-60 rounded-xl border border-line bg-page p-1.5 shadow-xl">
+              <div className="px-3 py-2">
+                <p className="truncate font-semibold text-ink">{name || "Your account"}</p>
+                <p className="truncate text-sm text-soft">{email}</p>
+                <p className="text-sm text-soft">{isManager ? "Team lead" : "Member"}</p>
               </div>
-              {user ? (
-                <button
-                  onClick={leave}
-                  className="block w-full px-4 py-2.5 text-left text-sm text-slate-300 hover:bg-slate-800"
-                >
-                  Sign out
-                </button>
-              ) : (
-                <a
-                  href="/login"
-                  className="block px-4 py-2.5 text-left text-sm text-slate-300 hover:bg-slate-800"
-                >
-                  Sign in
-                </a>
-              )}
+              <Link href="/docs" target="_blank" className="block rounded-lg px-3 py-2 text-sm text-ink hover:bg-panel">Help and guides</Link>
+              <button onClick={() => leave("/login")} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-ink hover:bg-panel">Sign out</button>
             </div>
           )}
         </div>

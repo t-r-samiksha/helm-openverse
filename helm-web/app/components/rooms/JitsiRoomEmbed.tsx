@@ -34,7 +34,7 @@ export default function JitsiRoomEmbed({
   onDominantSpeakerChanged?: (name: string | undefined) => void;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-slate-800">
+    <div className="overflow-hidden rounded-xl border border-line">
       <JitsiMeeting
         domain={JITSI_DOMAIN}
         roomName={roomName}

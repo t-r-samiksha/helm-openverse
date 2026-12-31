@@ -5,10 +5,9 @@ import { useManagerGuard } from "../lib/useRole";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { FileBarChart } from "lucide-react";
 import WeeklyReportCard, { type WeeklyReport } from "../components/reports/WeeklyReportCard";
 import { PROJECT_ID } from "../lib/project";
-
+import { btn, Empty, Loading, Page, Toast } from "../components/ui";
 
 // Adapts a raw `reports` row (singular, as returned by GET /api/reports/weekly)
 // into the shape WeeklyReportCard expects.
@@ -33,6 +32,8 @@ export default function ReportsPage() {
   useManagerGuard();
   const [reports, setReports] = useState<WeeklyReport[] | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [problem, setProblem] = useState("");
+  const fail = (text: string) => { setProblem(text); setTimeout(() => setProblem(""), 5000); };
 
   async function load() {
     try {
@@ -59,11 +60,10 @@ export default function ReportsPage() {
       if (res.ok) await load();
       else {
         const data = await res.json().catch(() => ({}));
-        alert("Report generation failed: " + (data.error || "unknown error"));
+        fail(data.error || "Could not write the report. Please try again.");
       }
-    } catch (err) {
-      console.error("Report generation failed:", err);
-      alert("Report generation failed — see console for details.");
+    } catch {
+      fail("Could not write the report. Please try again.");
     } finally {
       setGenerating(false);
     }
@@ -74,49 +74,14 @@ export default function ReportsPage() {
     load();
   }, []);
 
+  const write = <button onClick={generate} disabled={generating} className={btn.primary}>{generating ? "Writing the report..." : "Write this week's report"}</button>;
   return (
-    <div className="mx-auto max-w-3xl px-4 py-6 md:px-6">
-      <div className="mb-6 flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold text-white">Weekly reports</h1>
-          <p className="mt-1 text-sm text-slate-400">
-            Per-week summary of meetings, tasks, decisions, and ROI.
-          </p>
-        </div>
-        <div className="flex shrink-0 gap-2">
-        <Link
-          href={`/workspace/${PROJECT_ID}`}
-          className="rounded-lg border border-slate-700 px-4 py-2 text-sm text-slate-300 hover:bg-slate-800"
-        >
-          Project brief
-        </Link>
-        <button
-          onClick={generate}
-          disabled={generating}
-          className="shrink-0 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {generating ? "Generating…" : "Generate report"}
-        </button>
-        </div>
-      </div>
-
-      {reports === null && <div className="h-64 animate-pulse rounded-2xl bg-slate-900" />}
-
-      {reports && reports.length === 0 && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 py-16 text-center">
-          <FileBarChart className="mx-auto mb-3 text-slate-600" size={40} />
-          <p className="font-medium text-slate-300">No reports yet</p>
-          <p className="mt-1 text-sm text-slate-500">Generate your first weekly report.</p>
-        </div>
-      )}
-
-      {reports && reports.length > 0 && (
-        <div className="space-y-4">
-          {reports.map((r) => (
-            <WeeklyReportCard key={r.id} report={r} />
-          ))}
-        </div>
-      )}
-    </div>
+    <Page title="Reports" intro="Your week in one page: what was finished, what is left and what was decided."
+      actions={<><Link href={`/workspace/${PROJECT_ID}`} className={btn.second}>Project brief</Link>{!!reports?.length && write}</>}>
+      {reports === null ? <Loading rows={3} /> : reports.length === 0
+        ? <Empty title="No reports yet" action={write}>Helm reads this week&apos;s meetings and tasks and writes it up for you.</Empty>
+        : <div className="space-y-10">{reports.map((r) => <WeeklyReportCard key={r.id} report={r} />)}</div>}
+      {problem && <Toast kind="err">{problem}</Toast>}
+    </Page>
   );
 }

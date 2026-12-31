@@ -11,32 +11,12 @@ function tierInfo(score: number): { filled: number; color: string; label: string
 
 export default function TrustScoreBadge({
   score,
-  showBar = false,
   className = "",
 }: {
   score: number;
-  /** Labelled progress bar (item detail page). */
-  showBar?: boolean;
   className?: string;
 }) {
   const t = tierInfo(score);
-
-  if (showBar) {
-    return (
-      <div className={className}>
-        <div className="mb-1.5 flex items-center justify-between text-xs">
-          <span className="text-slate-400">Trust score</span>
-          <span className="font-mono font-medium text-slate-200">{score.toFixed(2)}</span>
-        </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-          <div
-            className="h-full rounded-full transition-[width] duration-500"
-            style={{ width: `${Math.round(score * 100)}%`, background: t.color }}
-          />
-        </div>
-      </div>
-    );
-  }
 
   const heights = [5, 8, 11];
   return (

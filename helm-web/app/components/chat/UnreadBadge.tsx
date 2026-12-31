@@ -1,9 +1,5 @@
-// Small red count badge for unread messages.
+/** How many messages are new. */
 export default function UnreadBadge({ count }: { count: number }) {
   if (count <= 0) return null;
-  return (
-    <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white">
-      {count > 99 ? "99+" : count}
-    </span>
-  );
+  return <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#ffc845] px-1.5 text-xs font-semibold text-ink">{count > 99 ? "99+" : count}</span>;
 }

@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Send, Loader2 } from "lucide-react";
+import { SendHorizontal } from "lucide-react";
 
-/** Text input + send button. `onSend` may be async; the button shows a spinner. */
 export default function MessageComposer({
+  to,
   onSend,
   onTyping,
 }: {
+  to: string;
   onSend: (text: string) => void | Promise<void>;
   onTyping?: (typing: boolean) => void;
 }) {
@@ -38,21 +39,11 @@ export default function MessageComposer({
   }
 
   return (
-    <form onSubmit={submit} className="flex items-center gap-2 border-t border-slate-800 p-3">
-      <input
-        value={text}
-        onChange={handleChange}
-        placeholder="Message…"
-        className="flex-1 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-600 transition-colors focus:border-[var(--accent)] focus:outline-none"
-      />
-      <button
-        type="submit"
-        disabled={!text.trim() || sending}
-        className="rounded-lg bg-blue-600 p-2.5 text-white transition-colors hover:bg-blue-700 disabled:opacity-40"
-        aria-label="Send"
-      >
-        {sending ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-      </button>
+    <form onSubmit={submit} className="px-4 pb-5 md:px-8">
+      <div className="flex items-center gap-2 rounded-full border border-line-2 bg-page py-1.5 pr-1.5 pl-5 focus-within:border-brand">
+        <input value={text} onChange={handleChange} placeholder={`Message ${to}`} aria-label={`Message ${to}`} className="min-w-0 flex-1 bg-transparent py-1.5 text-ink outline-none placeholder:text-soft" />
+        <button disabled={!text.trim() || sending} className="rounded-full bg-brand p-2.5 text-paper hover:bg-brand-deep disabled:bg-fill-2" aria-label="Send"><SendHorizontal size={18} /></button>
+      </div>
     </form>
   );
 }

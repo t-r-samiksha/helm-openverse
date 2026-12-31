@@ -1,248 +1,101 @@
 "use client";
-import { apiFetch } from "@/app/lib/apiFetch";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { Check, Quote } from "lucide-react";
+import { apiFetch } from "@/app/lib/apiFetch";
 import { supabase } from "@/lib/supabase";
+import Transcript, { lineOf, linesOf } from "../../components/meetings/Transcript";
+import StatusPill from "../../components/StatusPill";
+import type { Item } from "../../components/types";
+import { btn, Due, Empty, Loading, niceDate, Page, Toast, Who } from "../../components/ui";
+import { useRole } from "../../lib/useRole";
 
-type Meeting = {
-  id: string;
-  title: string;
-  date: string;
-  transcript_text: string | null;
-  summary: string | null;
-};
+type Meeting = { id: string; title: string; date: string; transcript_text: string | null };
+const BACK = { href: "/meetings", label: "Meetings" };
 
-type Item = {
-  id: string;
-  type: string;
-  text: string;
-  owner: string | null;
-  deadline_raw: string | null;
-  status: string;
-  trust_score: number;
-  review_state: string;
-  source_quote: string | null;
-  source_timestamp: number | null;
-  dependency_hints: string[];
-  supersedes_hint: string | null;
-};
-
-const statusStyles: Record<string, string> = {
-  open: "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200",
-  in_progress: "bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200",
-  at_risk: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200",
-  blocked: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
-  done: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
-};
-
-const trustColor = (score: number) => {
-  if (score >= 0.85) return "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200";
-  if (score >= 0.6) return "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200";
-  return "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200";
-};
-
-export default function MeetingDetailPage() {
-  const params = useParams();
-  const meetingId = params.id as string;
-
-  const [meeting, setMeeting] = useState<Meeting | null>(null);
+/** The conversation on the left, what came out of it on the right. Picking one shows the other. */
+export default function MeetingPage() {
+  const id = useParams().id as string;
+  const { name, isManager } = useRole();
+  const [meeting, setMeeting] = useState<Meeting | null | undefined>();
   const [items, setItems] = useState<Item[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [active, setActive] = useState(-1);
+  const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
-    async function fetchData() {
-      const [meetingRes, itemsRes] = await Promise.all([
-        supabase.from("meetings").select("*").eq("id", meetingId).single(),
-        supabase
-          .from("items")
-          .select("*")
-          .eq("meeting_id", meetingId)
-          .order("created_at", { ascending: true }),
-      ]);
+    Promise.all([
+      supabase.from("meetings").select("*").eq("id", id).maybeSingle(),
+      supabase.from("items").select("*").eq("meeting_id", id).order("source_timestamp", { ascending: true, nullsFirst: false }),
+    ]).then(([m, i]) => {
+      setItems((i.data as Item[]) ?? []);
+      setMeeting(m.data as Meeting | null);
+    });
+  }, [id]);
 
-      setMeeting(meetingRes.data);
-      setItems(itemsRes.data || []);
-      setLoading(false);
-    }
-    fetchData();
-  }, [meetingId]);
+  const lines = useMemo(() => linesOf(meeting?.transcript_text ?? ""), [meeting]);
+  const lineFor = useMemo(() => new Map(items.map((i) => [i.id, lineOf(lines, i.source_quote)])), [items, lines]);
+  const quotes = useMemo(() => new Map(items.map((i): [number, string] => [lineFor.get(i.id) ?? -1, i.source_quote ?? ""]).filter(([n]) => n >= 0)), [items, lineFor]);
 
-  async function markDone(itemId: string) {
-    const res = await apiFetch(`/api/items/${itemId}/complete`, { method: "POST" });
-    if (!res.ok) return;
-    const freed = new Set<string>(((await res.json()).released ?? []).map((r: { id: string }) => r.id));
-    setItems((prev) =>
-      prev.map((it) => (it.id === itemId ? { ...it, status: "done" } : freed.has(it.id) ? { ...it, status: "open" } : it))
-    );
+  function pick(line: number) {
+    setActive(line);
+    const item = items.find((i) => lineFor.get(i.id) === line);
+    if (item) document.getElementById(`item-${item.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
-  if (loading) {
+  async function done(item: Item) {
+    const res = await apiFetch(`/api/items/${item.id}/complete`, { method: "POST" }).catch(() => null);
+    const freed: { id: string }[] = res?.ok ? (await res.json()).released ?? [] : [];
+    if (res?.ok) setItems((all) => all.map((i) => (i.id === item.id ? { ...i, status: "done" } : freed.some((f) => f.id === i.id) ? { ...i, status: "open" } : i)));
+    setToast(res?.ok ? { kind: "ok", text: freed.length ? `Done. ${freed.length} waiting ${freed.length === 1 ? "task is" : "tasks are"} free to start.` : "Marked as done." } : { kind: "err", text: "That was not saved. Please try again." });
+    setTimeout(() => setToast(null), 4000);
+  }
+
+  if (meeting === undefined) return <Page title="" back={BACK} wide><Loading /></Page>;
+  if (!meeting) return <Page title="Meeting not found" back={BACK}><Empty title="This meeting is not in your workspace" /></Page>;
+
+  const trusted = items.filter((i) => i.review_state === "auto");
+  const tasks = trusted.filter((i) => i.type === "action_item");
+  const decisions = trusted.filter((i) => i.type === "decision");
+  const doubtful = items.length - trusted.length;
+
+  const row = (i: Item) => {
+    const line = lineFor.get(i.id) ?? -1;
+    const on = active >= 0 && line === active;
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Loading meeting...</p>
-      </div>
+      <li key={i.id} id={`item-${i.id}`} className={`rounded-xl px-4 py-3.5 ${on ? "ring-2 ring-brand" : "ring-1 ring-line"}`}>
+        <div className="flex items-start justify-between gap-3">
+          <Link href={`/items/${i.id}`} className={`font-medium hover:underline ${i.status === "done" ? "text-soft line-through" : "text-ink"}`}>{i.text}</Link>
+          {i.type === "action_item" && i.status !== "open" && <StatusPill status={i.status} />}
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-soft">
+          {i.type === "action_item" && <><Who name={i.owner} /><Due item={i} /></>}
+          <span className="ml-auto flex gap-1">
+            {line >= 0 && <button onClick={() => setActive(on ? -1 : line)} className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium text-brand hover:bg-brand-tint"><Quote size={14} aria-hidden />{on ? "Hide" : "Show the words"}</button>}
+            {i.type === "action_item" && i.status !== "done" && (isManager || i.owner?.toLowerCase() === name.toLowerCase()) && <button onClick={() => done(i)} className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium text-ok hover:bg-ok-tint"><Check size={15} aria-hidden />Mark done</button>}
+          </span>
+        </div>
+      </li>
     );
-  }
-
-  if (!meeting) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <p className="text-gray-500">Meeting not found.</p>
-      </div>
-    );
-  }
-
-  const decisions = items.filter((i) => i.type === "decision");
-  const actionItems = items.filter((i) => i.type === "action_item");
+  };
 
   return (
-    <div className="min-h-full bg-gray-50 dark:bg-gray-950">
-      <main className="max-w-5xl mx-auto px-4 md:px-6 py-6">
-        <Link
-          href="/meetings"
-          className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-        >
-          ← All meetings
-        </Link>
-        {/* Meeting info */}
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold text-gray-900 dark:text-white">{meeting.title}</h2>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            {new Date(meeting.date).toLocaleDateString("en-US", {
-              weekday: "long",
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-            })}
-            {" · "}
-            {items.length} items extracted
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Left: Transcript */}
-          <div>
-            <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-3">
-              📝 Transcript
-            </h3>
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-5 max-h-[600px] overflow-y-auto">
-              {meeting.transcript_text ? (
-                <pre className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap font-mono leading-relaxed">
-                  {meeting.transcript_text}
-                </pre>
-              ) : (
-                <p className="text-sm text-gray-400">No transcript available.</p>
-              )}
-            </div>
-          </div>
-
-          {/* Right: Extracted items */}
-          <div>
-            {/* Decisions */}
-            {decisions.length > 0 && (
-              <div className="mb-6">
-                <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-3">
-                  📌 Decisions ({decisions.length})
-                </h3>
-                {decisions.map((item) => (
-                  <div
-                    key={item.id}
-                    className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 mb-3"
-                  >
-                    <p className="text-sm text-gray-900 dark:text-white mb-2">{item.text}</p>
-                    <div className="flex flex-wrap gap-2 text-xs text-gray-500">
-                      <span className={`px-2 py-0.5 rounded-full ${trustColor(item.trust_score)}`}>
-                        🛡️ {item.trust_score}
-                      </span>
-                      {item.supersedes_hint && (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300">
-                          ↩️ {item.supersedes_hint}
-                        </span>
-                      )}
-                    </div>
-                    {item.source_quote && (
-                      <p className="text-xs text-gray-400 italic mt-2 border-l-2 border-gray-200 dark:border-gray-700 pl-2">
-                        &quot;{item.source_quote}&quot;
-                      </p>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Action items */}
-            <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-3">
-              📋 Action items ({actionItems.length})
-            </h3>
-            {actionItems.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl p-4 mb-3"
-              >
-                <div className="flex items-start justify-between gap-3 mb-2">
-                  <p
-                    className={`text-sm leading-relaxed ${
-                      item.status === "done"
-                        ? "text-gray-400 dark:text-gray-600 line-through"
-                        : "text-gray-900 dark:text-white"
-                    }`}
-                  >
-                    {item.text}
-                  </p>
-                  <span
-                    className={`shrink-0 text-xs font-medium px-2.5 py-0.5 rounded-full ${
-                      statusStyles[item.status] || statusStyles.open
-                    }`}
-                  >
-                    {item.status.replace("_", " ")}
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-2">
-                  {item.owner && <span>👤 {item.owner}</span>}
-                  {item.deadline_raw && <span>🕐 {item.deadline_raw}</span>}
-                  <span className={`px-2 py-0.5 rounded-full ${trustColor(item.trust_score)}`}>
-                    🛡️ {item.trust_score}
-                  </span>
-                </div>
-
-                {/* Dependencies */}
-                {item.dependency_hints?.length > 0 && (
-                  <div className="flex flex-wrap gap-1 mb-2">
-                    {item.dependency_hints.map((h, i) => (
-                      <span
-                        key={i}
-                        className="text-xs bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 px-2 py-0.5 rounded-full"
-                      >
-                        🔗 {h}
-                      </span>
-                    ))}
-                  </div>
-                )}
-
-                {/* Source quote */}
-                {item.source_quote && (
-                  <p className="text-xs text-gray-400 italic border-l-2 border-gray-200 dark:border-gray-700 pl-2 mb-2">
-                    &quot;{item.source_quote}&quot;
-                  </p>
-                )}
-
-                {/* Mark done button */}
-                {item.status !== "done" && (
-                  <button
-                    onClick={() => markDone(item.id)}
-                    className="text-xs px-3 py-1 rounded-lg bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300 hover:bg-green-200 dark:hover:bg-green-800 transition-colors"
-                  >
-                    ✓ Mark done
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </main>
-    </div>
+    <Page wide back={BACK} title={meeting.title} intro={`${niceDate(meeting.date)}. ${tasks.length} ${tasks.length === 1 ? "task" : "tasks"} and ${decisions.length} ${decisions.length === 1 ? "decision" : "decisions"} came out of it.`}
+      actions={<Link href="/meetings/next" className={btn.second}>Get the next opener</Link>}>
+      <div className="grid items-start gap-8 lg:grid-cols-2">
+        <section aria-label="What was said" className="lg:sticky lg:top-6">
+          <h2 className="mb-3 text-lg font-semibold text-ink">What was said</h2>
+          {lines.length ? <Transcript lines={lines} quotes={quotes} active={active} onPick={pick} /> : <p className="text-soft">There is no transcript for this meeting.</p>}
+        </section>
+        <section aria-label="What came out of it">
+          {tasks.length > 0 && <><h2 className="mb-3 text-lg font-semibold text-ink">Tasks</h2><ul className="space-y-2.5">{tasks.map(row)}</ul></>}
+          {decisions.length > 0 && <><h2 className="mt-8 mb-3 text-lg font-semibold text-ink">Decisions</h2><ul className="space-y-2.5">{decisions.map(row)}</ul></>}
+          {trusted.length === 0 && <Empty title="Nothing on the board from this one">{doubtful ? "Helm found a few notes but was not sure about them." : "Helm found no tasks or decisions."}</Empty>}
+          {doubtful > 0 && <p className="mt-6 rounded-xl bg-warn-tint px-4 py-3 text-sm text-ink">{doubtful} {doubtful === 1 ? "note was" : "notes were"} held back because Helm was not sure.{isManager && <> <Link href="/review" className="font-semibold text-brand hover:underline">Check {doubtful === 1 ? "it" : "them"}</Link></>}</p>}
+        </section>
+      </div>
+      {toast && <Toast kind={toast.kind}>{toast.text}</Toast>}
+    </Page>
   );
 }

@@ -4,13 +4,31 @@ import { apiFetch } from "@/app/lib/apiFetch";
 import { useManagerGuard } from "../lib/useRole";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FileAudio, FileText, Upload, Video } from "lucide-react";
+import { btn, field, isoToday, Page, Problem } from "../components/ui";
 
 type Mode = "text" | "audio";
 type TranscribeStep = "idle" | "uploading" | "transcribing" | "done";
 
 const ACCEPTED = ".mp3,.wav,.m4a,.webm";
-const MAX_MB = 25;
+// The live site refuses anything over 4.5 MB before our code even sees it.
+const MAX_MB = 4.4;
+
+const SAMPLE = {
+  title: "Volunteer meeting",
+  transcript: `[00:02] Priya: Okay everyone, volunteers. How many do we have?
+[00:07] Ananya: Twenty two signed up. We need thirty.
+[00:12] Rahul: Main do din mein baaki eight volunteers dhoond lunga.
+[00:18] Priya: Good. And who is making the duty chart?
+[00:23] Ananya: I'll make the duty chart by Friday, once Rahul has all the names.
+[00:30] Rahul: T-shirts ka kya? Volunteers ke liye alag color?
+[00:35] Priya: Yes, blue T-shirts for volunteers. Final.
+[00:40] Ananya: Should we give them certificates?
+[00:44] Priya: Maybe. Let's talk about that later.
+[00:49] Priya: I'll ask the canteen about lunch for thirty people by Monday.`,
+};
 
 export default function UploadPage() {
   useManagerGuard();
@@ -22,7 +40,6 @@ export default function UploadPage() {
   const [meetingDate, setMeetingDate] = useState("");
   const [transcript, setTranscript] = useState("");
   const [processing, setProcessing] = useState(false);
-  const [status, setStatus] = useState<string[]>([]);
   const [error, setError] = useState("");
 
   // Audio-mode state
@@ -45,7 +62,7 @@ export default function UploadPage() {
     return () => clearInterval(id);
   }, [processing]);
 
-  // ── Mode switch ──────────────────────────────────────────────────────────
+  // Mode switch
   function switchMode(next: Mode) {
     setMode(next);
     setError("");
@@ -56,7 +73,7 @@ export default function UploadPage() {
     }
   }
 
-  // ── Audio file selection ─────────────────────────────────────────────────
+  // Audio file selection
   function acceptFile(f: File | null) {
     setTranscribeError("");
     setTranscribeStep("idle");
@@ -65,7 +82,7 @@ export default function UploadPage() {
       return;
     }
     if (f.size > MAX_MB * 1024 * 1024) {
-      setTranscribeError(`File is ${(f.size / 1024 / 1024).toFixed(1)} MB — Groq's limit is ${MAX_MB} MB.`);
+      setTranscribeError(`This file is ${(f.size / 1024 / 1024).toFixed(1)} MB. Please keep it under ${MAX_MB} MB, which is about 25 minutes of voice saved as a small MP3 or M4A.`);
       setAudioFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
@@ -84,7 +101,7 @@ export default function UploadPage() {
     acceptFile(e.dataTransfer.files?.[0] ?? null);
   }
 
-  // ── Transcription ────────────────────────────────────────────────────────
+  // Transcription
   async function handleTranscribe() {
     if (!audioFile) return;
     setTranscribeError("");
@@ -97,11 +114,11 @@ export default function UploadPage() {
       setTranscribeStep("transcribing");
       const res = await apiFetch("/api/transcribe", { method: "POST", body: form });
       const data = await res.json().catch(() => ({
-        error: "Transcription didn't return a valid response (it may have timed out). Try a smaller file.",
+        error: "Helm could not read this recording in time. Please try a shorter one.",
       }));
 
       if (!res.ok) {
-        setTranscribeError(data.error || "Transcription failed");
+        setTranscribeError(data.error || "Could not read the recording. Please try again.");
         setTranscribeStep("idle");
         return;
       }
@@ -111,19 +128,18 @@ export default function UploadPage() {
       setTranscribeStep("done");
       setMode("text"); // show the transcript in the textarea
     } catch (err) {
-      setTranscribeError(err instanceof Error ? err.message : "Transcription failed");
+      setTranscribeError(err instanceof Error ? err.message : "Could not read the recording. Please try again.");
       setTranscribeStep("idle");
     }
   }
 
-  // ── Pipeline submission ──────────────────────────────────────────────────
+  // Pipeline submission
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !transcript.trim()) return;
 
     setProcessing(true);
     setError("");
-    setStatus(["Starting pipeline..."]);
 
     try {
       const res = await apiFetch("/api/pipeline", {
@@ -132,25 +148,19 @@ export default function UploadPage() {
         body: JSON.stringify({ title, transcript, meeting_date: meetingDate || undefined }),
       });
 
-      // A timed-out serverless function returns a non-JSON error page — parse
-      // defensively so the user sees a real message, not "Unexpected token".
       const data = await res.json().catch(() => ({
-        error:
-          "The pipeline didn't return a valid response — it likely timed out or hit the Gemini free-tier quota. Try a shorter transcript, or check your API key's quota.",
+        error: "This took too long. Please try again, or add a shorter meeting.",
       }));
 
       if (!res.ok) {
-        setError(data.error || "Pipeline failed");
+        setError(data.error || "Could not read the meeting. Please try again.");
         setProcessing(false);
         return;
       }
 
-      setStatus(data.steps || []);
-      setStatus((prev) => [...prev, `Done! ${data.items_count} items extracted.`]);
-      setProcessing(false);
-      setTimeout(() => router.push("/"), 2000);
+      router.push(`/meetings/${data.meeting_id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(err instanceof Error ? err.message : "Could not read the meeting. Please try again.");
       setProcessing(false);
     }
   }
@@ -158,245 +168,76 @@ export default function UploadPage() {
   const transcribeBusy = transcribeStep === "uploading" || transcribeStep === "transcribing";
   const transcribeDone = transcribeStep === "done";
 
-  return (
-    <div className="min-h-full bg-gray-50 dark:bg-gray-950">
-      <main className="max-w-3xl mx-auto px-4 md:px-6 py-6">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white mb-1">
-          Upload meeting
-        </h2>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
-          Paste a transcript or upload an audio file. Helm extracts decisions and action items,
-          checks each one against what was said, and adds them to your dashboard.
-        </p>
+  const tab = (on: boolean) => `inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${on ? "bg-page text-ink shadow-sm" : "text-soft hover:text-ink"}`;
 
-        {/* Mode tabs */}
-        <div className="flex gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl mb-6 w-fit">
-          <button
-            type="button"
-            onClick={() => switchMode("text")}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              mode === "text"
-                ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-            }`}
-          >
-            📝 Paste transcript
-          </button>
-          <button
-            type="button"
-            onClick={() => switchMode("audio")}
-            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-              mode === "audio"
-                ? "bg-white dark:bg-gray-900 text-gray-900 dark:text-white shadow-sm"
-                : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-            }`}
-          >
-            🎙️ Upload audio
-          </button>
+  if (processing) return <Reading title={title} seconds={elapsed} />;
+
+  return (
+    <Page title="Add a meeting" intro="Give Helm the conversation. It writes the tasks and decisions, and checks each one against what was said."
+      actions={<Link href="/rooms/new" className={btn.second}><Video size={17} aria-hidden />Meet now instead</Link>}>
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <div className="grid gap-5 sm:grid-cols-[1fr_14rem]">
+          <label className="block text-sm font-medium text-ink">Name of the meeting
+            <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Sponsor meeting" className={`${field} mt-1.5 text-base`} />
+          </label>
+          <label className="block text-sm font-medium text-ink">When was it?
+            <input type="date" max={isoToday()} value={meetingDate} onChange={(e) => setMeetingDate(e.target.value)} className={`${field} mt-1.5 text-base`} />
+            <span className="mt-1 block font-normal text-soft">Leave empty for today.</span>
+          </label>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Meeting title */}
-          <div>
-            <label
-              htmlFor="title"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-            >
-              Meeting title
-            </label>
-            <input
-              id="title"
-              type="text"
-              placeholder="e.g. Sprint Planning — June 25"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              disabled={processing}
-              className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-            />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex rounded-full bg-panel p-1" role="group" aria-label="How to add it">
+            <button type="button" aria-pressed={mode === "text"} onClick={() => switchMode("text")} className={tab(mode === "text")}><FileText size={17} aria-hidden />Paste the text</button>
+            <button type="button" aria-pressed={mode === "audio"} onClick={() => switchMode("audio")} className={tab(mode === "audio")}><FileAudio size={17} aria-hidden />Upload a recording</button>
           </div>
+          {mode === "text" && !transcript && <button type="button" onClick={() => { setTitle(SAMPLE.title); setTranscript(SAMPLE.transcript); }} className="text-sm font-semibold text-brand hover:underline">No meeting handy? Use a sample</button>}
+        </div>
 
-          <div>
-            <label
-              htmlFor="meeting-date"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-            >
-              When was it?
-              <span className="ml-2 text-xs font-normal text-gray-400">
-                Helm uses this to work out dates like &quot;by Friday&quot;. Leave empty for today.
-              </span>
+        {mode === "audio" ? (
+          <div className="space-y-4">
+            <label onDragOver={(e) => { e.preventDefault(); if (!transcribeBusy) setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={handleDrop}
+              className={`flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed px-6 py-14 text-center focus-within:border-brand ${dragging || audioFile ? "border-brand bg-brand-tint" : "border-line-2 hover:border-brand"} ${transcribeBusy ? "pointer-events-none opacity-60" : ""}`}>
+              <input ref={fileInputRef} type="file" accept={ACCEPTED} className="sr-only" onChange={handleFileChange} disabled={transcribeBusy} />
+              <Upload size={26} className="mb-2 text-brand" aria-hidden />
+              <span className="text-lg font-semibold text-ink">{audioFile ? audioFile.name : "Drop a recording here, or choose a file"}</span>
+              <span className="text-sm text-soft">{audioFile ? `${(audioFile.size / 1024 / 1024).toFixed(1)} MB. Choose again to change it.` : `MP3, WAV, M4A or WebM, up to ${MAX_MB} MB`}</span>
             </label>
-            <input
-              id="meeting-date"
-              type="date"
-              value={meetingDate}
-              onChange={(e) => setMeetingDate(e.target.value)}
-              disabled={processing}
-              className="px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
-            />
+            {transcribeError && <Problem>{transcribeError}</Problem>}
+            <button type="button" onClick={handleTranscribe} disabled={!audioFile || transcribeBusy} className={btn.primary}>{transcribeBusy ? "Listening to the recording..." : "Turn it into text"}</button>
           </div>
-
-          {/* ── Audio upload panel ── */}
-          {mode === "audio" && (
-            <div className="space-y-3">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                Audio file
-                <span className="ml-2 text-xs font-normal text-gray-400">
-                  mp3 · wav · m4a · webm · max {MAX_MB} MB
-                </span>
-              </label>
-
-              {/* Drop zone */}
-              <div
-                onClick={() => !transcribeBusy && fileInputRef.current?.click()}
-                onDragOver={(e) => { e.preventDefault(); if (!transcribeBusy) setDragging(true); }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={handleDrop}
-                className={`relative flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed py-8 cursor-pointer transition-colors ${
-                  dragging
-                    ? "border-blue-400 bg-blue-100 dark:border-blue-500 dark:bg-blue-900"
-                    : audioFile
-                    ? "border-blue-300 dark:border-blue-700 bg-blue-50 dark:bg-blue-950"
-                    : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 hover:border-blue-300 dark:hover:border-blue-700"
-                } ${transcribeBusy ? "pointer-events-none opacity-60" : ""}`}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept={ACCEPTED}
-                  className="sr-only"
-                  onChange={handleFileChange}
-                  disabled={transcribeBusy}
-                />
-                {audioFile ? (
-                  <>
-                    <span className="text-2xl">🎵</span>
-                    <p className="text-sm font-medium text-gray-900 dark:text-white">
-                      {audioFile.name}
-                    </p>
-                    <p className="text-xs text-gray-400">
-                      {(audioFile.size / 1024 / 1024).toFixed(1)} MB
-                    </p>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setAudioFile(null);
-                        setTranscribeStep("idle");
-                        if (fileInputRef.current) fileInputRef.current.value = "";
-                      }}
-                      className="mt-1 text-xs text-gray-400 hover:text-red-500 transition-colors"
-                    >
-                      Remove
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-2xl">⬆️</span>
-                    <p className="text-sm text-gray-500 dark:text-gray-400">
-                      {dragging ? "Drop the audio file" : "Drag an audio file here, or click to choose"}
-                    </p>
-                  </>
-                )}
-              </div>
-
-              {/* Transcription error */}
-              {transcribeError && (
-                <p className="text-sm text-red-600 dark:text-red-400">{transcribeError}</p>
-              )}
-
-              {/* Transcribe button */}
-              {audioFile && !transcribeDone && (
-                <button
-                  type="button"
-                  onClick={handleTranscribe}
-                  disabled={transcribeBusy}
-                  className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
-                  {transcribeBusy ? (
-                    <span className="flex items-center justify-center gap-2">
-                      <span className="animate-spin inline-block w-4 h-4 border-2 border-white border-t-transparent rounded-full" />
-                      {transcribeStep === "uploading" ? "Uploading…" : "Transcribing with Whisper…"}
-                    </span>
-                  ) : (
-                    "Transcribe audio"
-                  )}
-                </button>
-              )}
-
-              {/* Success banner after transcription */}
-              {transcribeDone && (
-                <div className="flex items-center gap-2 px-4 py-2.5 bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800 rounded-xl text-sm text-green-700 dark:text-green-300">
-                  <span>✅</span>
-                  <span>Transcribed — review the text below, then click Process.</span>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* ── Transcript textarea ── */}
+        ) : (
           <div>
-            <label
-              htmlFor="transcript"
-              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-            >
-              Transcript
-            </label>
-            {noSpeakers && (
-              <p role="status" className="mb-2 px-4 py-2.5 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950 text-sm text-amber-800 dark:text-amber-200">
-                Helm could not tell who was speaking. Add names before each line, like &quot;[00:10] Arun: I will book the hall&quot;, or tasks may have no owner.
-              </p>
-            )}
-            <textarea
-              id="transcript"
-              placeholder="[00:00] Speaker: Paste your transcript here..."
-              value={transcript}
-              onChange={(e) => setTranscript(e.target.value)}
-              disabled={processing}
-              rows={14}
-              className="w-full px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 font-mono disabled:opacity-50 resize-y"
-            />
-          </div>
-
-          {/* Submit */}
-          <button
-            type="submit"
-            disabled={processing || !title.trim() || !transcript.trim()}
-            className="w-full py-3 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-          >
-            {processing ? "Processing..." : "Process transcript"}
-          </button>
-        </form>
-
-        {/* Pipeline status log */}
-        {status.length > 0 && (
-          <div className="mt-6 bg-gray-900 dark:bg-gray-800 rounded-xl p-4 font-mono text-sm">
-            {status.map((step, i) => (
-              <div key={i} className="flex items-start gap-2 py-1">
-                <span className="text-green-400 shrink-0">
-                  {i === status.length - 1 && processing ? "⏳" : "✅"}
-                </span>
-                <span className="text-gray-300">{step}</span>
-              </div>
-            ))}
-            {processing && (
-              <div className="flex items-center gap-2 py-1 text-gray-500">
-                <span className="animate-pulse">●</span>
-                <span>
-                  Working… {elapsed}s
-                  {elapsed >= 20 && " — Gemini busy, retrying automatically"}
-                </span>
-              </div>
-            )}
+            {transcribeDone && <p role="status" className="mb-3 rounded-xl bg-ok-tint px-4 py-3 text-sm text-ok">Here is what Helm heard. Fix anything that looks wrong, then continue.</p>}
+            {noSpeakers && <p role="status" className="mb-3 rounded-xl bg-warn-tint px-4 py-3 text-sm text-warn">Helm could not tell who was speaking. Add names before each line, like &quot;[00:10] Arun: I will book the hall&quot;, or tasks may have no owner.</p>}
+            <textarea aria-label="What was said" value={transcript} onChange={(e) => setTranscript(e.target.value)} rows={13} className={`${field} resize-y rounded-2xl px-5 py-4 text-base leading-relaxed`}
+              placeholder={"[00:12] Rahul: I'll confirm the sound vendor by Friday.\n[00:18] Ananya: Then I'll finish the stage plan."} />
+            <p className="mt-2 text-sm text-soft">Any language mix is fine. Phone numbers, emails and card numbers are hidden before any AI reads it.</p>
+            <button disabled={!title.trim() || !transcript.trim()} className={`${btn.primary} mt-5 px-6 py-3 text-base`}>Find the tasks and decisions</button>
           </div>
         )}
+        {error && <Problem>{error}</Problem>}
+      </form>
+    </Page>
+  );
+}
 
-        {/* Pipeline error */}
-        {error && (
-          <div className="mt-4 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded-xl p-4">
-            <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
-          </div>
-        )}
-      </main>
+const STEPS = [
+  ["Reading the conversation", "Who promised what, by when, and what was agreed."],
+  ["Checking every line", "A second AI compares each task with what was said."],
+  ["Joining the dots", "Which tasks wait for others, and which decisions changed."],
+];
+/** Shown while the server works. It lists what happens, without pretending to know how far along it is. */
+function Reading({ title, seconds }: { title: string; seconds: number }) {
+  return (
+    <div className="mx-auto flex min-h-[70vh] max-w-xl flex-col justify-center px-6 py-12" role="status">
+      <span className="said self-start text-lg font-semibold">{title}</span>
+      <h1 className="mt-4 text-3xl font-semibold text-ink">Helm is reading your meeting</h1>
+      <div className="mt-6 h-2 overflow-hidden rounded-full bg-fill"><div className="reading h-full w-1/3 rounded-full bg-brand" /></div>
+      <ol className="mt-8 space-y-5">
+        {STEPS.map(([a, b]) => <li key={a}><p className="font-semibold text-ink">{a}</p><p className="text-soft">{b}</p></li>)}
+      </ol>
+      <p className="mt-8 text-sm text-soft">{seconds} seconds so far. Please keep this page open{seconds >= 45 ? ". Long meetings take a little more time." : "."}</p>
     </div>
   );
 }

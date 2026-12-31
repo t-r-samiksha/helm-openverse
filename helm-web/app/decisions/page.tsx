@@ -1,131 +1,80 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Gavel } from "lucide-react";
+import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import type { Item } from "../components/types";
-import DecisionCard from "../components/decisions/DecisionCard";
 import ContradictionAlert from "../components/decisions/ContradictionAlert";
+import type { Item, Meeting } from "../components/types";
+import { Empty, Loading, niceDate, Page, Problem, Said } from "../components/ui";
 
-type Contradiction = {
-  id: string;
-  item_a_id: string;
-  item_b_id: string;
-  description?: string;
-  explanation?: string;
-  detected_at?: string;
-  created_at?: string;
-};
+type Contradiction = { id: string; item_a_id: string; item_b_id: string; description?: string; explanation?: string };
 
 export default function DecisionsPage() {
   const [decisions, setDecisions] = useState<Item[] | null>(null);
-  const [meetings, setMeetings] = useState<Map<string, { title: string; date: string }>>(new Map());
-  const [contradictions, setContradictions] = useState<Contradiction[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [meetings, setMeetings] = useState<Map<string, Meeting>>(new Map());
+  const [changes, setChanges] = useState<Contradiction[]>([]);
+  const [error, setError] = useState(false);
 
   async function load() {
-    const [decRes, meetRes, contraRes] = await Promise.all([
-      supabase.from("items").select("*").eq("type", "decision").order("created_at", { ascending: false }),
-      supabase.from("meetings").select("id, title, date"),
+    const [d, m, c] = await Promise.all([
+      supabase.from("items").select("*").eq("type", "decision").eq("review_state", "auto"),
+      supabase.from("meetings").select("*").order("date", { ascending: false }),
       supabase.from("contradictions").select("*").order("detected_at", { ascending: false }),
     ]);
-    if (decRes.error) {
-      setError(decRes.error.message);
-      setDecisions([]);
-      return;
-    }
-    setError(null);
-    setDecisions((decRes.data as Item[]) ?? []);
-    const m = new Map<string, { title: string; date: string }>();
-    (meetRes.data ?? []).forEach((r: { id: string; title: string; date: string }) =>
-      m.set(r.id, { title: r.title, date: r.date })
-    );
-    setMeetings(m);
-    setContradictions((contraRes.data as Contradiction[]) ?? []);
+    setError(!!d.error);
+    setDecisions((d.data as Item[]) ?? []);
+    setMeetings(new Map(((m.data as Meeting[]) ?? []).map((x) => [x.id, x])));
+    setChanges((c.data as Contradiction[]) ?? []);
   }
-
   useEffect(() => {
-    // Initial data fetch on mount is a legitimate effect use.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, []);
 
   const byId = new Map((decisions ?? []).map((d) => [d.id, d]));
+  // A decision is old news once a later one replaced it.
+  const replacedBy = new Map((decisions ?? []).filter((d) => d.supersedes_id).map((d) => [d.supersedes_id!, d]));
   const side = (id: string) => {
-    const d = byId.get(id);
-    const m = d ? meetings.get(d.meeting_id) : undefined;
+    const d = byId.get(id), m = d && meetings.get(d.meeting_id);
     return { id, text: d?.text, quote: d?.source_quote, meetingTitle: m?.title, meetingDate: m?.date };
   };
+  const groups = [...meetings.values()].map((m) => ({ m, list: (decisions ?? []).filter((d) => d.meeting_id === m.id) })).filter((g) => g.list.length);
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-6 md:px-6">
-      <div className="mb-6">
-        <h1 className="text-xl font-semibold text-white">Decisions</h1>
-        <p className="mt-1 text-sm text-slate-400">
-          Every decision the team committed to, newest first. Superseding decisions link to the ones they override.
-        </p>
-      </div>
-
-      {/* Contradiction alerts */}
-      {contradictions.length > 0 && (
-        <div className="mb-6 space-y-2">
-          {contradictions.map((c) => (
-            <ContradictionAlert
-              key={c.id}
-              description={c.description ?? c.explanation ?? "Two decisions conflict."}
-              before={side(c.item_a_id)}
-              now={side(c.item_b_id)}
-            />
+    <Page title="Decisions" intro="What your team agreed, and what replaced it.">
+      {error ? <Problem retry={load}>Could not load the decisions.</Problem> : decisions === null ? <Loading /> : (
+        <>
+          {changes.length > 0 && (
+            <section className="mb-12">
+              <h2 className="mb-3 text-xl font-semibold text-ink">Changed along the way</h2>
+              <div className="space-y-4">
+                {changes.map((c) => <ContradictionAlert key={c.id} description={c.description ?? c.explanation ?? "These two do not agree."} before={side(c.item_a_id)} now={side(c.item_b_id)} />)}
+              </div>
+            </section>
+          )}
+          {decisions.length === 0 && <Empty title="No decisions yet">When your team agrees on something in a meeting, it is kept here with the exact words.</Empty>}
+          {groups.map(({ m, list }) => (
+            <section key={m.id} className="grid gap-x-10 border-t border-line py-6 md:grid-cols-[11rem_minmax(0,1fr)]">
+              <div className="mb-2">
+                <h2 className="font-semibold text-ink"><Link href={`/meetings/${m.id}`} className="hover:underline">{m.title}</Link></h2>
+                <p className="text-sm text-soft">{niceDate(m.date)}</p>
+              </div>
+              <ul className="space-y-6">
+                {list.map((d) => {
+                  const newer = replacedBy.get(d.id);
+                  return (
+                    <li key={d.id}>
+                      <Link href={`/items/${d.id}`} className={`text-[1.0625rem] font-medium hover:underline ${newer ? "text-soft line-through" : "text-ink"}`}>{d.text}</Link>
+                      {newer && <p className="mt-1 text-sm text-warn">Replaced: {newer.text}</p>}
+                      {d.source_quote && <Said className="mt-1.5 block text-sm">{d.source_quote}</Said>}
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           ))}
-        </div>
+        </>
       )}
-
-      {/* Loading skeleton */}
-      {decisions === null && !error && (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <div key={i} className="h-28 animate-pulse rounded-xl bg-slate-900" />
-          ))}
-        </div>
-      )}
-
-      {/* Error */}
-      {error && (
-        <div className="rounded-xl border border-red-800 bg-red-950 p-6 text-center">
-          <p className="text-sm text-red-300">Failed to load decisions: {error}</p>
-          <button onClick={load} className="mt-3 rounded-lg bg-red-800 px-4 py-1.5 text-sm text-red-100 hover:bg-red-700">
-            Retry
-          </button>
-        </div>
-      )}
-
-      {/* Empty */}
-      {decisions && decisions.length === 0 && !error && (
-        <div className="rounded-xl border border-slate-800 bg-slate-900 py-16 text-center">
-          <Gavel className="mx-auto mb-3 text-slate-600" size={40} />
-          <p className="font-medium text-slate-300">No decisions yet</p>
-          <p className="mt-1 text-sm text-slate-500">Decisions extracted from meetings will appear here.</p>
-        </div>
-      )}
-
-      {/* Decision cards */}
-      {decisions && decisions.length > 0 && (
-        <div className="space-y-3">
-          {decisions.map((d) => {
-            const meeting = meetings.get(d.meeting_id);
-            const overrides = d.supersedes_id ? byId.get(d.supersedes_id) : null;
-            return (
-              <DecisionCard
-                key={d.id}
-                decision={d}
-                meetingTitle={meeting?.title}
-                meetingDate={meeting?.date}
-                overridesText={overrides ? overrides.text : d.supersedes_hint}
-              />
-            );
-          })}
-        </div>
-      )}
-    </div>
+    </Page>
   );
 }

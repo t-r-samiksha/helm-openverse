@@ -48,9 +48,9 @@ export type Meeting = {
 };
 
 export const KANBAN_COLUMNS: { status: ItemStatus; label: string }[] = [
-  { status: "open", label: "Open" },
-  { status: "in_progress", label: "In Progress" },
-  { status: "at_risk", label: "At Risk" },
+  { status: "open", label: "To do" },
+  { status: "in_progress", label: "In progress" },
+  { status: "at_risk", label: "At risk" },
   { status: "blocked", label: "Blocked" },
   { status: "done", label: "Done" },
 ];

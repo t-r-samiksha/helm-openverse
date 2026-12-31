@@ -6,13 +6,14 @@ import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Loader2, Radio } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { btn } from "../../components/ui";
 import RoomControls from "../../components/rooms/RoomControls";
 import { useMeetingRecorder } from "../../components/rooms/useMeetingRecorder";
 
 // Jitsi must run client-only (it injects an external iframe/script).
 const JitsiRoomEmbed = dynamic(() => import("../../components/rooms/JitsiRoomEmbed"), {
   ssr: false,
-  loading: () => <div className="h-[70vh] animate-pulse rounded-xl bg-slate-900" />,
+  loading: () => <div className="h-[70vh] animate-pulse rounded-xl bg-panel" />,
 });
 
 type RoomInfo = { id: string; created_by: string | null; title?: string | null; meetings?: { title?: string } | null };
@@ -86,7 +87,7 @@ export default function RoomPage() {
   // Auto-record on its own: mic capture starts hands-free (getUserMedia needs a
   // one-time permission grant but no click). Capturing the OTHER participants
   // needs the "share tab audio" picker, which the browser only allows from a
-  // click — that's the one-tap "Capture everyone" upgrade below.
+  // click — that's the one-tap "Record everyone" button below.
   useEffect(() => {
     if (isHost && loaded && !ended && !recorder.recording && !autoTried) {
       setAutoTried(true);
@@ -99,19 +100,19 @@ export default function RoomPage() {
   // link the resulting meeting to this room, and land on it.
   const endMeeting = useCallback(async () => {
     if (recorder.recording) {
-      setProcessing("Finalising recording…");
+      setProcessing("Saving the recording...");
       const blob = await recorder.stop();
       // Vercel rejects request bodies over 4.5 MB before our route even runs
       // (it would surface as an opaque "Save failed"). At the recorder's
       // 24 kbps that is roughly a 25-minute meeting.
       if (blob && blob.size > 4.4 * 1024 * 1024) {
         setProcessing(
-          `Recording is ${(blob.size / 1024 / 1024).toFixed(1)} MB, over the 4.5 MB upload limit, so it can't be saved here. Ending meeting.`
+          `Recording is ${(blob.size / 1024 / 1024).toFixed(1)} MB, over the 4.5 MB limit, so it can't be saved here.`
         );
         await new Promise((r) => setTimeout(r, 6000));
       } else if (blob) {
         try {
-          setProcessing("Saving & transcribing the meeting…");
+          setProcessing("Writing down what was said. This can take a minute...");
           const form = new FormData();
           form.append("file", blob, "meeting.webm");
           form.append("title", title);
@@ -143,7 +144,7 @@ export default function RoomPage() {
               // Meeting + transcript are saved, but no items came out. Say so
               // instead of landing on an empty meeting with no explanation.
               setProcessing(
-                `Meeting saved, but action-item extraction failed: ${data.extraction_error}`
+                `The meeting is saved, but Helm could not write the tasks: ${data.extraction_error}`
               );
               await new Promise((r) => setTimeout(r, 6000));
             }
@@ -151,9 +152,9 @@ export default function RoomPage() {
             router.push(`/meetings/${data.meeting_id}`);
             return;
           }
-          setProcessing(`Save failed: ${data.error || "unknown error"}. Ending meeting.`);
+          setProcessing(`Could not save the meeting. ${data.error || ""}`);
         } catch {
-          setProcessing("Could not save the recording. Ending meeting.");
+          setProcessing("Could not save the recording.");
         }
       }
     }
@@ -171,27 +172,27 @@ export default function RoomPage() {
   }, [recorder, title, room, isHost, router]);
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 md:px-6">
+    <div className="mx-auto max-w-[88rem] px-4 py-6 md:px-10">
       <RoomControls title={title} recording={recorder.recording} onEnd={endMeeting} isHost={isHost} />
 
       {/* Host recording banner — auto-records the mic; one tap upgrades to
           capturing every participant via the shared tab's audio. */}
       {isHost && !ended && !processing && (
-        <div className="mb-3 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-sm">
+        <div className="mb-4 rounded-2xl bg-panel px-5 py-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             {recorder.recording ? (
-              <span className="flex items-center gap-2 text-emerald-400">
+              <span className="flex items-center gap-2 text-ok">
                 <Radio size={15} className="animate-pulse" />
                 {recorder.mode === "full"
-                  ? "Recording everyone — auto-saved & transcribed when you end the meeting."
-                  : "Recording — auto-saved & transcribed when you end the meeting."}
+                  ? "Recording everyone. Helm writes the notes when you end the meeting."
+                  : "Recording your microphone. Helm writes the notes when you end the meeting."}
               </span>
             ) : recorder.error ? (
-              <span className="flex items-center gap-2 text-amber-400">
-                {recorder.error} Allow microphone access, then retry.
+              <span className="flex items-center gap-2 text-warn">
+                {recorder.error} Allow the microphone, then try again.
               </span>
             ) : (
-              <span className="text-slate-300">Starting recording…</span>
+              <span className="text-ink-2">Starting the recording...</span>
             )}
 
             <div className="flex shrink-0 items-center gap-2">
@@ -199,9 +200,9 @@ export default function RoomPage() {
               {!recorder.recording && (
                 <button
                   onClick={() => recorder.start("mic").catch(() => {})}
-                  className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700"
+                  className={btn.primary}
                 >
-                  {recorder.error ? "Retry recording" : "Enable recording"}
+                  {recorder.error ? "Try again" : "Start recording"}
                 </button>
               )}
               {/* Optional upgrade: capture every participant via shared tab audio. */}
@@ -214,9 +215,9 @@ export default function RoomPage() {
                     if (!recorder.recording) speakerTimelineRef.current = [];
                     recorder.start("full").catch(() => {});
                   }}
-                  className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                  className={btn.second}
                 >
-                  Capture everyone
+                  Record everyone
                 </button>
               )}
             </div>
@@ -225,7 +226,7 @@ export default function RoomPage() {
       )}
 
       {processing && (
-        <div className="mb-3 flex items-center gap-2 rounded-xl border border-blue-900 bg-blue-950/60 px-4 py-3 text-sm text-blue-200">
+        <div className="mb-4 flex items-center gap-2 rounded-2xl bg-brand-tint px-4 py-3 text-sm text-brand">
           <Loader2 size={15} className="animate-spin" />
           {processing}
         </div>
@@ -250,17 +251,17 @@ export default function RoomPage() {
               });
             }}
           />
-          <p className="mt-2 text-center text-xs text-slate-500">
+          <p className="mt-3 text-sm text-soft">
             Meeting not loading? The free Jitsi video service may be down, or an ad-blocker may be blocking it. You can also meet anywhere and upload the recording.{" "}
-            <a href={directJoinUrl} target="_blank" rel="noopener noreferrer" className="text-blue-400 hover:underline">
-              Open the meeting in a new tab ↗
+            <a href={directJoinUrl} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">
+              Open the meeting in a new tab
             </a>
           </p>
         </>
       )}
-      {!ended && !loaded && <div className="h-[70vh] animate-pulse rounded-xl bg-slate-900" />}
+      {!ended && !loaded && <div className="h-[70vh] animate-pulse rounded-xl bg-panel" />}
       {ended && !processing && (
-        <p className="py-16 text-center text-sm text-slate-500">Meeting ended.</p>
+        <p className="py-16 text-center text-soft">The meeting has ended.</p>
       )}
     </div>
   );
