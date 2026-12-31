@@ -2,12 +2,14 @@
 
 # Helm
 
-### AI Chief of Staff & Meeting Command Center
+### Where meetings turn into finished work.
 
-**Most meeting tools stop at the summary. Helm closes the loop:**
-**extract → validate → remember → monitor → act → reason.**
+**Helm reads a meeting, writes down who promised what, proves it with the exact words,**
+**and follows up until it is done.**
 
-### [Open the live site](https://helm-openverse.vercel.app)
+### [Open the live site](https://helm-openverse.vercel.app) · [Read the docs](https://helm-openverse.vercel.app/docs)
+
+Create a free workspace for your team, or look around the sample one with a single click. No card, no install.
 
 <a href="https://drive.google.com/file/d/1F4bBvnX2A4MfzkpQCtI9iGUV1lglB4_9/view?usp=sharing"><img src="docs/demo-cover.jpg" alt="Watch the 5-minute Helm demo" width="100%"></a>
 
@@ -48,6 +50,14 @@ Record  ->  Transcribe  ->  Extract  ->  Validate  ->  Remember  ->  Monitor  ->
 ```
 
 Helm doesn't just take notes — **it chases outcomes.** Every extracted item carries a *visible trust score* earned from a second AI, Helm Verifier, and fixed evidence rules. Overdue commitments are flipped to at-risk by a rule-based state machine. Follow-up nudges are drafted by an agent, policy-screened, and **suspended for human approval** before a single email goes out. And because every decision is embedded in vector memory (Supabase pgvector), Helm catches contradictions across meetings and answers *"why did we switch databases?"* with citations.
+
+---
+
+## Workspaces and connected tools
+
+- **One workspace per team.** Whoever signs up starts a workspace and invites the rest with a link. Nobody can see another team's meetings: every server call is limited to the caller's workspace in [`lib/db.ts`](helm-web/lib/db.ts), and the database enforces the same rule for the browser in [`supabase/workspaces.sql`](helm-web/supabase/workspaces.sql).
+- **A sample workspace** with a college fest team opens in one click, as the team lead or as a member. It is rebuilt every few hours. Visitors can try everything except settings and connected tools.
+- **Five tools (beta).** Send a checked task to **Jira, Asana or Linear**, with the quote behind it. Send reminders and the weekly report to **Slack or Microsoft Teams**. Access keys are encrypted before they are stored.
 
 ---
 
@@ -152,7 +162,9 @@ flowchart TB
 | **Real-time team chat** | Channels + DMs over Supabase Realtime (`postgres_changes` on `messages`) |
 | **Calendar** | `react-big-calendar` overlaying scheduled rooms and item deadlines |
 | **AI knowledge base** | Ask questions across all meeting history → cited answers `[Meeting Title]`, superseded decisions flagged |
-| **Weekly reports** | 7-day rollups with per-meeting ROI scores (items produced), pushed to Slack |
+| **Weekly reports** | What was finished, what is left and what was decided, also sent to Slack or Teams |
+| **Connected tools (beta)** | Checked tasks go to Jira, Asana or Linear; reminders and reports go to Slack or Microsoft Teams |
+| **Workspaces and invites** | Every team gets its own private workspace and an invite link |
 | **Email notifications** | Approved follow-ups and deadline reminders delivered via Resend |
 
 ---
@@ -185,8 +197,8 @@ The web app does not call this backend. It keeps its original design, including 
 |---|---|---|
 | **`followupHitlWorkflow`** | `draft-nudge` → `policy-check` (`lib/safety.ts`) → **`human-approval` (`suspend()` → `resume()`)** | Yes |
 | **`riskMonitorWorkflow`** | `fetch-items` → `evaluate-and-apply` (dependency / deadline / silence rules → status transitions) | No |
-| **`reminderWorkflow`** | `find-due-items` → `create-reminders` (24h dedup, email owners, Slack) | No |
-| **`weeklyReportWorkflow`** | `aggregate-week` (ROI scores) → `notify-slack` | No |
+| **`reminderWorkflow`** | `find-due-items` → `create-reminders` (24h dedup, email owners, chat tools) | No |
+| **`weeklyReportWorkflow`** | `aggregate-week` (ROI scores) → `notify-team` | No |
 | **`strategicInsightWorkflow`** | `seed` → 5 engine steps → `sort-signals` | No |
 | **`pipelineSupervisorWorkflow`** *(helm-web)* | `extract → validate-schema → trust-score → pii-check → eval-score` | No |
 
@@ -274,13 +286,13 @@ Code: [`lib/verifier.ts`](helm-web/lib/verifier.ts), [`lib/safety.ts`](helm-web/
 
 | Layer | Technology |
 |---|---|
-| **Frontend** | Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · lucide-react · recharts · react-big-calendar · @dnd-kit · @jitsi/react-sdk |
+| **Frontend** | Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · lucide-react · react-big-calendar · @dnd-kit · @jitsi/react-sdk |
 | **Agent Runtime** | Mastra (`@mastra/core`, `@mastra/libsql`; backend also `@mastra/qdrant`, `@mastra/duckdb`, `@mastra/observability`) · Node.js |
 | **AI** | **Qwen on Adaption Labs** (meeting notes) · **Groq `openai/gpt-oss-120b`** (other text, backup notes) · Google **Gemini 2.5 Flash** (backend agents) · **Gemini `gemini-embedding-001`** 3072-d embeddings · **Groq `whisper-large-v3`** transcription |
 | **Database** | Supabase — Postgres + Realtime + Auth |
 | **Vector DB** | Supabase **pgvector** (3 tables, `halfvec(3072)`, HNSW cosine) — formerly Qdrant Cloud |
 | **Checking** | Helm Verifier on Adaption Labs (Groq backup) · evidence rules · pattern-based privacy |
-| **Email / Notify** | Resend · Slack webhooks |
+| **Email / Notify** | Resend · Slack and Microsoft Teams webhooks |
 | **Deployment** | Vercel (web) + Railway (Mastra backend) |
 
 *Runs on free tiers, open source and Adaption Labs credits.*
@@ -294,9 +306,9 @@ Helm/
 ├── helm-web/                        # Next.js 16 full-stack app  (Vercel)
 │   ├── app/
 │   │   ├── (auth)/                  # login / signup (Supabase Auth)
-│   │   ├── api/                     # ~70 route handlers (pipeline, search, followup, chat, rooms...)
+│   │   ├── api/                     # 66 route handlers (pipeline, search, followup, chat, rooms...)
 │   │   ├── page.tsx  items/ decisions/ meetings/ review/ followups/
-│   │   ├── search/ chat/ calendar/ team/ reports/ rooms/ observability/ settings/
+│   │   ├── search/ chat/ calendar/ team/ reports/ rooms/ observability/ settings/ docs/
 │   │   └── components/              # UI (Sidebar, Kanban, Trust badges, chat, calendar...)
 │   ├── lib/
 │   │   ├── mastra/                  # EMBEDDED Mastra runtime
@@ -310,7 +322,7 @@ Helm/
 │   │   ├── transcript-chunks.ts     # shared ~45s transcript chunker
 │   │   ├── retry.ts                 # retry for 429 / 5xx / network drops
 │   │   ├── model.ts  security.ts  observability.ts  mailer.ts  diarize.ts
-│   ├── supabase/pgvector.sql        # one-time vector schema (run in SQL Editor)
+│   ├── supabase/                    # one-time database setup (see Getting Started)
 │   └── package.json
 │
 └── Helm/  (helm-mastra)             # Standalone Mastra backend  (Railway; not used by the website)
@@ -368,11 +380,8 @@ npm install
 cp .env.example .env            # backend uses SUPABASE_URL (no NEXT_PUBLIC_ prefix)
 npm run dev                     # -> Mastra dev playground
 
-# 3 - One-time DB setup, in the Supabase SQL Editor, in this order:
-#     a) GET /api/setup-db returns idempotent SQL for the extended tables
-#     b) run helm-web/supabase/pgvector.sql for vector memory
-#     c) run helm-web/supabase/integrations.sql for the Integrations page
-#     d) run helm-web/supabase/security.sql last, to lock down access
+# 3 - One-time DB setup, in the Supabase SQL Editor, from helm-web/supabase, in this order:
+#     schema.sql  ->  pgvector.sql  ->  integrations.sql  ->  security.sql  ->  workspaces.sql
 ```
 
 ---
@@ -392,11 +401,12 @@ GROQ_MODEL=                        # optional, default openai/gpt-oss-120b
 ADAPTION_API_KEY=                  # Meeting notes and Helm Verifier (optional -> free Groq backup)
 RESEND_API_KEY=                    # email delivery (optional -> console fallback)
 RESEND_FROM=                       # verified sender (optional)
-SLACK_WEBHOOK_URL=                 # reminder / report digests (optional)
+CRON_SECRET=                       # Vercel's daily reminders and Monday report, 24+ characters (optional)
+HELM_CRON_SECRET=                  # lets n8n run the deadline check, 24+ characters (optional)
 NEXT_PUBLIC_JITSI_DOMAIN=          # meeting host (default meet.jit.si)
 ```
 
-Vector memory needs no variables of its own: it uses the Supabase URL and service-role key.
+Slack, Microsoft Teams, Jira, Asana and Linear are connected by each team lead in Settings, not here. Vector memory needs no variables of its own: it uses the Supabase URL and service-role key.
 
 **`Helm/.env`** (standalone Mastra backend) uses **non-prefixed** `SUPABASE_URL` / `SUPABASE_ANON_KEY` plus `GOOGLE_GENERATIVE_AI_API_KEY`, `QDRANT_*`, `ENKRYPT_API_KEY`, `GROQ_API_KEY`, `SLACK_WEBHOOK_URL`.
 
@@ -414,7 +424,7 @@ Vector memory needs no variables of its own: it uses the Supabase URL and servic
 
 <div align="center">
 
-**Helm — turning meetings into tracked, trustworthy, executed work.**
+**Helm. Where meetings turn into finished work.**
 Built on Mastra · Supabase pgvector · Adaption Labs
 
 </div>

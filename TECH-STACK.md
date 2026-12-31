@@ -1,6 +1,6 @@
 # Helm tech stack and why we chose it
 
-Last updated: 28 December 2026
+Last updated: 1 January 2027
 
 Helm turns meeting recordings into tracked tasks and decisions. It is a TypeScript app built on Next.js and Supabase, with Mastra running the AI workflows, Supabase pgvector as its memory and a second AI, on Adaption Labs, checking what the first one produces.
 
@@ -21,7 +21,7 @@ Helm turns meeting recordings into tracked tasks and decisions. It is a TypeScri
 | Free backup | Groq, Qwen and `gpt-oss-20b` | Keeps the checks running if Adaption is down |
 | Database, login, live chat | Supabase | Postgres, auth, file storage and realtime updates in one service |
 | Meeting rooms | Jitsi | Embeds video calls in the app, so we did not build our own |
-| Email and alerts | Resend, Slack webhooks | Simple HTTP calls for follow-ups, reminders and reports |
+| Email and alerts | Resend, Slack and Microsoft Teams | Simple HTTP calls for follow-ups, reminders and reports |
 | Hosting | Vercel, Railway | Vercel runs the web app; Railway runs the standalone Mastra backend |
 
 ## AI layer
@@ -86,13 +86,18 @@ Meetings, items, owners and approvals are related records, which suits Postgres.
 
 The record and the vector search live in the same database, so an item the lead rejects leaves search at once.
 
+### Workspaces and connected tools
+
+Every row in the database belongs to one workspace. One file, `helm-web/lib/db.ts`, adds that limit to every server call, so a new route cannot forget it. Row-level security applies the same rule to calls from the browser.
+
+Jira, Asana, Linear, Slack and Microsoft Teams are called over plain HTTP, with no extra packages. Their keys are encrypted with AES-256-GCM, and Helm only calls each tool's own web address.
+
 ### Interface libraries
 
 | Library | Used for | Why |
 | --- | --- | --- |
 | Tailwind CSS 4 | Styling | Keeps one theme across all pages |
 | lucide-react | Icons | One consistent icon set |
-| Recharts | Dashboard charts | Charts are written as React components |
 | react-big-calendar, date-fns | Calendar | Ready-made calendar views and date handling |
 | dnd-kit | Task board | Drag and drop between columns |
 | Jitsi React SDK | Meeting rooms | Embeds the call and reports who is speaking |
@@ -101,6 +106,7 @@ The record and the vector search live in the same database, so an item the lead 
 ## Current limits and trade-offs
 
 - **Workflow state on Vercel is temporary.** LibSQL writes to a temporary folder there, so a paused workflow may not survive until approval. The decision is still saved in Supabase and the email still goes out. A hosted LibSQL database would fix this.
-- **Audio files are capped at 25 MB.** This is Groq's upload limit for transcription.
+- **Audio files are capped at 4.4 MB on the live site.** Vercel limits the size of an upload. A server of your own can take 25 MB, which is Groq's limit.
+- **Connected tools are in beta.**
 - **Helm depends on several outside services.** Temporary errors can be retried, but an outage or used-up quota still stops the affected feature.
 - **The standalone Mastra backend is separate.** The web app does not call it; it shows the agents and tools in Mastra's own interface.
