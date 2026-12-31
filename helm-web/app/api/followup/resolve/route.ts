@@ -2,26 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/db";
 import { requireLead } from "@/lib/auth";
 import { followupRuns, type FollowupRun } from "@/lib/mastra";
-import { sendEmail } from "@/lib/mailer";
+import { escapeHtml, sendEmail } from "@/lib/mailer";
+import { ownerAddress } from "@/lib/people";
 
-
-// Resolve the owner's email for a follow-up. Prefers the item's own owner_email
-// (populated at extraction time when the column exists), then falls back to a
-// case-insensitive name match against the users table so email works even
-// without the owner_email column.
-async function resolveOwnerEmail(item: {
-  owner?: string | null;
-  owner_email?: string | null;
-}): Promise<string | null> {
-  if (item.owner_email) return item.owner_email;
-  if (!item.owner) return null;
-  const { data } = await supabase
-    .from("users")
-    .select("email")
-    .ilike("name", item.owner)
-    .limit(1);
-  return data?.[0]?.email ?? null;
-}
 
 // POST /api/followup/resolve — records the decision in escalation_logs and,
 // when the suspended Mastra HITL run is still in memory (same server
@@ -68,17 +51,18 @@ export async function POST(req: NextRequest) {
       {
         const { data: item } = await supabase
           .from("items")
-          .select("text, owner, owner_email")
+          .select("text, owner, owner_id, owner_email")
           .eq("id", log.item_id)
           .single();
 
-        sentTo = item ? await resolveOwnerEmail(item) : null;
+        // The demo never writes to anyone.
+        sentTo = item && !auth.user.isDemo ? await ownerAddress(item) : null;
 
         if (sentTo && log.drafted_text) {
           const subject = `Follow-up: ${(item?.text || "an action item").slice(0, 60)}`;
           const html = `<div style="font-family:system-ui,sans-serif;font-size:14px;line-height:1.6;color:#1c2029">
-  <p>Hi ${item?.owner || "there"},</p>
-  <p>${log.drafted_text.replace(/\n/g, "<br/>")}</p>
+  <p>Hi ${escapeHtml(item?.owner || "there")},</p>
+  <p>${escapeHtml(log.drafted_text).replace(/\n/g, "<br/>")}</p>
   <p style="color:#6b7280;font-size:12px;margin-top:20px">Sent via Helm — your team's meeting command center.</p>
 </div>`;
           emailSent = await sendEmail(sentTo, subject, html);

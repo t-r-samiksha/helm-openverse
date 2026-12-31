@@ -4,16 +4,19 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Bell } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useRole } from "@/app/lib/useRole";
 
 type Notice = { id: string; text: string; href: string };
 
 /** Things waiting for a decision. */
 export default function NotificationBell() {
+  const { isManager } = useRole();
   const [open, setOpen] = useState(false);
   const [notices, setNotices] = useState<Notice[]>([]);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!isManager) return;
     let active = true;
     async function load() {
       try {
@@ -37,7 +40,7 @@ export default function NotificationBell() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isManager]);
 
   // Close on outside click.
   useEffect(() => {
@@ -48,6 +51,7 @@ export default function NotificationBell() {
     return () => document.removeEventListener("mousedown", onClick);
   }, []);
 
+  if (!isManager) return null;
   return (
     <div className="relative" ref={ref}>
       <button

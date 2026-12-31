@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import type { Item, Meeting } from "../types";
 import { daysTo, Empty, isLate, Loading, niceDate, Page, Problem } from "../ui";
 import TaskRow from "./TaskRow";
+import { useRole } from "../../lib/useRole";
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -21,9 +22,13 @@ export default function MemberHome({ userName, toggle }: { userName: string; tog
   const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [freed, setFreed] = useState<{ id: string; text: string; owner: string | null }[]>([]);
   const [error, setError] = useState("");
+  const { loading } = useRole();
 
   const load = useCallback(async () => {
-    if (!userName) return;
+    if (!userName) {
+      if (!loading) { setError("Could not load your profile. Reload the page to try again."); setItems([]); }
+      return;
+    }
     const [mine, recent] = await Promise.all([
       supabase.from("items").select("*").eq("type", "action_item").eq("review_state", "auto").ilike("owner", userName).order("deadline_iso", { ascending: true, nullsFirst: false }),
       supabase.from("meetings").select("*").order("date", { ascending: false }).limit(4),
@@ -38,7 +43,7 @@ export default function MemberHome({ userName, toggle }: { userName: string; tog
     setError("");
     setItems(list);
     setMeetings((recent.data ?? []) as Meeting[]);
-  }, [userName]);
+  }, [userName, loading]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect

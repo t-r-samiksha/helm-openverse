@@ -10,7 +10,7 @@ import ChannelList from "./ChannelList";
 import MessageThread from "./MessageThread";
 import MessageComposer from "./MessageComposer";
 import ChannelMembersButton from "./ChannelMembersButton";
-import { PROJECT_ID } from "@/app/lib/project";
+import { PROJECT_ID, useWorkspace } from "@/app/lib/project";
 import { getLastRead, setLastRead } from "./unread";
 import { Avatar, Loading, Page, Problem, Toast } from "../ui";
 
@@ -19,6 +19,7 @@ type DirectoryUser = { id: string; name: string; email?: string; role?: string }
 /** Two-panel chat: channel list + active thread + composer, backed by real Supabase data. */
 export default function ChatView({ initialChannelId }: { initialChannelId?: string }) {
   const router = useRouter();
+  const demo = useWorkspace()?.isDemo ?? false;
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [directory, setDirectory] = useState<DirectoryUser[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
@@ -37,7 +38,8 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
   const presenceChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   const selected = channels.find((c) => c.id === selectedId) ?? null;
-  const isManager = directory.find((u) => u.id === currentUserId)?.role === "manager";
+  const myRole = directory.find((u) => u.id === currentUserId)?.role;
+  const canDelete = !demo && ["manager", "vp", "admin"].includes(myRole ?? "");
 
   // Explicit channel_members rows if any were recorded; otherwise a channel
   // (unlike a DM) is a shared, project-wide space, so treat everyone as a member.
@@ -392,8 +394,8 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ project_id: PROJECT_ID, name, member_ids: uniqueMemberIds }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       const data = await res.json();
       setChannels((prev) => [
         ...prev,
@@ -402,8 +404,8 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       setChannelMembers((prev) => new Map(prev).set(data.channel.id, uniqueMemberIds));
       selectChannel(data.channel.id);
     } else {
-      const data = await res.json().catch(() => ({}));
-      fail(data.error || "Could not create the channel.");
+      const data = await res?.json().catch(() => null);
+      fail(data?.error || "Could not create the channel.");
     }
   }
 
@@ -413,8 +415,8 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ from_user_id: currentUserId, project_id: PROJECT_ID }),
-    });
-    if (res.ok) {
+    }).catch(() => null);
+    if (res?.ok) {
       const data = await res.json();
       setChannels((prev) => {
         if (prev.some((c) => c.id === data.channel.id)) return prev;
@@ -423,14 +425,14 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       setChannelMembers((prev) => new Map(prev).set(data.channel.id, [currentUserId, otherUserId]));
       selectChannel(data.channel.id);
     } else {
-      const data = await res.json().catch(() => ({}));
-      fail(data.error || "Could not start the conversation.");
+      const data = await res?.json().catch(() => null);
+      fail(data?.error || "Could not start the conversation.");
     }
   }
 
   async function deleteChannel(channelId: string) {
-    const { error } = await supabase.from("channels").delete().eq("id", channelId);
-    if (error) {
+    const { data, error } = await supabase.from("channels").delete().eq("id", channelId).select("id");
+    if (error || !data?.length) {
       fail("Could not delete the channel.");
       return;
     }
@@ -454,7 +456,7 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       <aside className={`w-full shrink-0 overflow-y-auto border-r border-line bg-panel p-4 md:block md:w-72 ${listOpen ? "" : "hidden"}`}>
         <h1 className="px-3 pt-2 pb-4 text-2xl font-semibold text-ink">Chat</h1>
         <ChannelList channels={channels} selectedId={selectedId} onSelect={selectChannel} directory={directory.filter((u) => u.id !== currentUserId)}
-          onCreateChannel={createChannel} onCreateDM={createDM} canDeleteChannel={isManager} onDeleteChannel={deleteChannel} />
+          onCreateChannel={createChannel} onCreateDM={createDM} canDeleteChannel={canDelete} onDeleteChannel={deleteChannel} />
       </aside>
 
       <section className={`min-w-0 flex-1 flex-col md:flex ${listOpen ? "hidden" : "flex"}`}>

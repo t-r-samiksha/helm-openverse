@@ -16,7 +16,7 @@ const ROLES: Record<string, string> = { employee: "Team member", manager: "Manag
 
 export default function SettingsPage() {
   const demo = useWorkspace()?.isDemo ?? false;
-  const { isManager } = useRole();
+  const { isManager, email } = useRole();
   const [project, setProject] = useState<Project | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -99,8 +99,8 @@ export default function SettingsPage() {
 
   async function removeUser(user: User) {
     if (!confirm(`Remove ${user.name} from the workspace?`)) return;
-    const { error } = await supabase.from("users").delete().eq("id", user.id);
-    if (error) {
+    const { data, error } = await supabase.from("users").delete().eq("id", user.id).select("id");
+    if (error || !data?.length) {
       flash("Could not remove this person.", false);
       return;
     }
@@ -134,7 +134,7 @@ export default function SettingsPage() {
                   <select value={u.role} aria-label={`Role of ${u.name}`} onChange={(e) => changeRole(u.id, e.target.value)} className={`${field} !w-auto`}>
                     {Object.entries(ROLES).map(([r, label]) => <option key={r} value={r}>{label}</option>)}
                   </select>
-                  <button onClick={() => removeUser(u)} className={btn.danger}>Remove</button>
+                  <button onClick={() => removeUser(u)} className={`${btn.danger} ${u.email === email ? "invisible" : ""}`}>Remove</button>
                 </>
               ) : <span className="text-sm text-soft">{ROLES[u.role] ?? u.role}</span>}
             </li>

@@ -47,6 +47,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const { data: item } = await supabase.from("items").select("id").eq("id", item_id).maybeSingle();
+    if (!item) return NextResponse.json({ error: "That task is not in this workspace." }, { status: 404 });
+
     const { data, error } = await supabase
       .from("reminders")
       .insert({ item_id, remind_at, message, sent: false })

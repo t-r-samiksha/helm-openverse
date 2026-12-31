@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, Copy } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { btn, Empty, Loading, Page, Problem, Who } from "../../components/ui";
+import { useRole } from "../../lib/useRole";
 import { buildOpener, openerText, shortDate, type Clash, type Line, type Opener, type OpenerItem, type OpenerMeeting } from "@/lib/opener";
 
 function Group({ title, note, look, rows }: { title: string; note?: string; look: string; rows: Line[] }) {
@@ -34,6 +35,7 @@ export default function NextMeetingPage() {
   const [opener, setOpener] = useState<Opener | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const { isManager } = useRole();
 
   useEffect(() => {
     (async () => {
@@ -68,7 +70,7 @@ export default function NextMeetingPage() {
       actions={opener && tasks > 0 && <button onClick={copy} className={btn.primary}>{copied ? <Check size={17} aria-hidden /> : <Copy size={17} aria-hidden />}{copied ? "Copied" : "Copy for WhatsApp"}</button>}>
       {error && <div className="mb-5"><Problem>{error}</Problem></div>}
       {opener === undefined && !error && <Loading />}
-      {(opener === null || (opener && tasks === 0)) && <Empty title="Nothing to carry forward" action={<Link href="/upload" className={btn.primary}>Add a meeting</Link>}>After your first meeting, this page shows what was promised.</Empty>}
+      {(opener === null || (opener && tasks === 0)) && <Empty title="Nothing to carry forward" action={isManager && <Link href="/upload" className={btn.primary}>Add a meeting</Link>}>After your first meeting, this page shows what was promised.</Empty>}
       {opener && tasks > 0 && (
         <>
           <Group title="late" note="Start here." look="text-bad" rows={opener.overdue} />

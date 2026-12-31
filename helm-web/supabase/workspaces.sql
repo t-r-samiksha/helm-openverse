@@ -9,6 +9,7 @@ alter table public.projects
   add column if not exists invite_code   text,
   add column if not exists is_demo       boolean not null default false,
   add column if not exists demo_reset_at timestamptz,
+  add column if not exists demo_ai_points int not null default 0,
   add column if not exists created_by    uuid;
 update public.projects set invite_code = substr(replace(gen_random_uuid()::text, '-', ''), 1, 12) where invite_code is null;
 alter table public.projects alter column invite_code set default substr(replace(gen_random_uuid()::text, '-', ''), 1, 12);
@@ -20,7 +21,7 @@ do $$
 declare t text;
 begin
   foreach t in array array['users', 'escalation_logs', 'contradictions', 'item_embeddings', 'reminders', 'audit_logs',
-                           'adaptive_thresholds', 'owner_profiles', 'channel_members', 'messages', 'agent_prompts'] loop
+                           'adaptive_thresholds', 'owner_profiles', 'channel_members', 'messages'] loop
     execute format('alter table public.%I add column if not exists project_id uuid references public.projects(id) on delete cascade', t);
     execute format('create index if not exists %I on public.%I (project_id)', t || '_project_idx', t);
   end loop;
@@ -41,7 +42,7 @@ begin
   update public.rooms    set project_id = first_ws where project_id is null;
   update public.channel_members x set project_id = c.project_id from public.channels c where x.project_id is null and c.id = x.channel_id;
   update public.messages        x set project_id = c.project_id from public.channels c where x.project_id is null and c.id = x.channel_id;
-  foreach t in array array['users', 'audit_logs', 'adaptive_thresholds', 'owner_profiles', 'agent_prompts'] loop
+  foreach t in array array['users', 'audit_logs', 'adaptive_thresholds', 'owner_profiles'] loop
     execute format('update public.%I set project_id = $1 where project_id is null', t) using first_ws;
   end loop;
 end $$;
@@ -72,10 +73,6 @@ begin
   end loop;
 end $$;
 
--- Each workspace can have its own AI instructions.
-alter table public.agent_prompts drop constraint if exists agent_prompts_pkey;
-create unique index if not exists agent_prompts_workspace_idx on public.agent_prompts (project_id, agent_id);
-
 -- 3. Connected tools -----------------------------------------------------------
 alter table public.integration_configs
   add column if not exists secret   text,
@@ -105,6 +102,17 @@ language sql stable security definer set search_path = '' as $$
       )
   );
 $$;
+
+-- Counts what the shared demo spends on AI. False when a round is used up.
+create or replace function public.spend_demo_points(points int, cap int) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.projects set demo_ai_points = demo_ai_points + points
+  where is_demo and demo_ai_points + points <= cap;
+  return found;
+end $$;
+revoke all on function public.spend_demo_points(int, int) from public, anon, authenticated;
+grant execute on function public.spend_demo_points(int, int) to service_role;
 
 revoke all on function public.my_workspace() from public, anon;
 revoke all on function public.in_demo() from public, anon;

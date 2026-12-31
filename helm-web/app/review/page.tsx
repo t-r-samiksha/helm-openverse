@@ -105,6 +105,8 @@ export default function ReviewPage() {
       setEditingId(null);
       const labels = { accept: "Kept, and added to the board.", edit: "Saved, and added to the board.", fix: "Corrected, and added to the board.", discard: "Thrown away." };
       showToast(labels[action], true);
+    } catch {
+      showToast("Could not reach Helm. Please try again.", false);
     } finally {
       setActioning(null);
     }
@@ -128,7 +130,6 @@ export default function ReviewPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           owner: user.name,
-          owner_email: user.email,
           owner_id: user.id,
           review_state: "auto",
           review_reason: null,
@@ -141,6 +142,8 @@ export default function ReviewPage() {
       }
       setItems((prev) => prev.filter((i) => i.id !== item.id));
       showToast(`Given to ${user.name}.`, true);
+    } catch {
+      showToast("Could not reach Helm. Please try again.", false);
     } finally {
       setActioning(null);
     }

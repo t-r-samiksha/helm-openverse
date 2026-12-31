@@ -43,6 +43,11 @@ export async function PATCH(
       return NextResponse.json({ error: "status must be scheduled | live | ended" }, { status: 400 });
     }
 
+    if (meeting_id) {
+      const { data: meeting } = await supabase.from("meetings").select("id").eq("id", meeting_id).maybeSingle();
+      if (!meeting) return NextResponse.json({ error: "That meeting is not in this workspace." }, { status: 404 });
+    }
+
     const updates: Record<string, any> = {};
     if (status) updates.status = status;
     if (meeting_id) updates.meeting_id = meeting_id;

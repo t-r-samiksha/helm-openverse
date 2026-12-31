@@ -15,7 +15,7 @@ export default function RoomControls({ title, recording, onEnd, isHost = false }
           {recording ? "Recording" : "Not recording"}{isHost && ", and you are the host"}
         </p>
       </div>
-      <button onClick={onEnd} className={`${btn.primary} bg-bad hover:bg-bad-deep`}>{isHost ? "End the meeting" : "Leave"}</button>
+      <button onClick={onEnd} className={`${btn.primary} !bg-bad hover:!bg-bad-deep`}>{isHost ? "End the meeting" : "Leave"}</button>
     </div>
   );
 }

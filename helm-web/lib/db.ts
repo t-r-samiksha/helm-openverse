@@ -21,7 +21,7 @@ const COLUMN: Record<string, string> = { projects: "id", integration_configs: "w
 for (const t of [
   "items", "meetings", "contradictions", "users", "rooms", "channels", "channel_members", "messages", "documents",
   "document_chunks", "transcript_chunks", "item_embeddings", "escalation_logs", "reminders", "reports", "project_briefs",
-  "audit_logs", "adaptive_thresholds", "owner_profiles", "agent_prompts",
+  "audit_logs", "adaptive_thresholds", "owner_profiles",
 ]) COLUMN[t] = "project_id";
 
 const SEARCHES = ["match_items", "match_transcript_chunks", "match_document_chunks"];

@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { DndContext, DragOverlay, PointerSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { apiFetch } from "@/app/lib/apiFetch";
 import { supabase } from "@/lib/supabase";
 import { KANBAN_COLUMNS, type Item, type ItemStatus } from "../types";
@@ -31,7 +31,7 @@ function Card({ item }: { item: Item }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: item.id });
   const open = () => router.push(`/items/${item.id}`);
   return (
-    <div ref={setNodeRef} {...listeners} {...attributes} role="link" aria-label={`${item.text} ${item.owner ?? "No owner"}`} onClick={open} onKeyDown={(e) => e.key === "Enter" && open()}
+    <div ref={setNodeRef} {...listeners} {...attributes} role="link" aria-label={`${item.text} ${item.owner ?? "No owner"}`} onClick={open} onKeyDown={(e) => { if (e.key === "Enter" && !isDragging) open(); else listeners?.onKeyDown?.(e); }}
       className={`cursor-grab rounded-xl bg-page p-3.5 shadow-[0_1px_2px_#131a3518] select-none hover:shadow-[0_0.3rem_1rem_#131a3522] active:cursor-grabbing ${isDragging ? "opacity-30" : ""}`}>
       <Face item={item} />
     </div>
@@ -51,16 +51,16 @@ function Column({ status, label, items }: { status: ItemStatus; label: string; i
 }
 
 /** Drag a card to change its status. The move is undone if it cannot be saved. */
-export default function KanbanBoard({ initialItems }: { initialItems: Item[] }) {
-  const [items, setItems] = useState(initialItems);
+export default function KanbanBoard({ items, onMove: setStatus }: { items: Item[]; onMove: (id: string, status: ItemStatus) => void }) {
   const [active, setActive] = useState<string | null>(null);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }));
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    // Enter opens a card, so only Space picks it up.
+    useSensor(KeyboardSensor, { keyboardCodes: { start: ["Space"], cancel: ["Escape"], end: ["Space", "Enter"] } })
+  );
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => setItems(initialItems), [initialItems]);
-
-  const setStatus = (id: string, status: ItemStatus) => setItems((all) => all.map((i) => (i.id === id ? { ...i, status } : i)));
   const say = (kind: "ok" | "err", text: string) => { setToast({ kind, text }); setTimeout(() => setToast(null), 5000); };
 
   async function drop(e: DragEndEvent) {

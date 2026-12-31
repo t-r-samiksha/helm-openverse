@@ -12,7 +12,8 @@ const fail = (status: number, error: string) => NextResponse.json({ error }, { s
 export async function POST(req: NextRequest) {
   try {
     if (!checkRateLimit("signup:all", 30)) return fail(429, "Many people are signing up right now. Please try again in a minute.");
-    const { email, password, name, workspace, code } = await req.json();
+    const { email: typed, password, name, workspace, code } = await req.json();
+    const email = String(typed ?? "").trim().toLowerCase();
     if (!email || !password || !name?.trim()) return fail(400, "Name, email and password are required");
 
     // Separate clients: signUp() can attach the new user's session to the
@@ -36,6 +37,14 @@ export async function POST(req: NextRequest) {
     }
 
     const origin = (process.env.NEXT_PUBLIC_SITE_URL?.trim() || req.nextUrl.origin).replace(/\/+$/, "");
+    const known = await service.from("users").select("id").in("email", [email, String(typed).trim()]).limit(1);
+    if (known.error) throw new Error(known.error.message);
+    if (known.data.length) {
+      // Only reaches people who have not confirmed yet.
+      await anon.auth.resend({ type: "signup", email, options: { emailRedirectTo: `${origin}/login?verified=1` } });
+      return fail(409, "There is already an account with this email. Sign in, or open the confirmation link in your inbox.");
+    }
+
     const { data, error } = await anon.auth.signUp({
       email,
       password,
@@ -48,6 +57,9 @@ export async function POST(req: NextRequest) {
       return fail(409, "Could not create this account. If you already have one, sign in instead.");
     }
     const userId = data.user.id;
+    // Never touch an account that this request did not create.
+    const taken = await service.from("users").select("id").eq("id", userId).maybeSingle();
+    if (taken.error || taken.data) return fail(409, "There is already an account with this email. Sign in instead.");
 
     let created: string | null = null;
     try {

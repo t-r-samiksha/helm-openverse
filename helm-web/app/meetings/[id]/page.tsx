@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { Check, Quote } from "lucide-react";
@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 import Transcript, { lineOf, linesOf } from "../../components/meetings/Transcript";
 import StatusPill from "../../components/StatusPill";
 import type { Item } from "../../components/types";
-import { btn, Due, Empty, Loading, niceDate, Page, Toast, Who } from "../../components/ui";
+import { btn, Due, Empty, Loading, niceDate, Page, Problem, Toast, Who } from "../../components/ui";
 import { useRole } from "../../lib/useRole";
 
 type Meeting = { id: string; title: string; date: string; transcript_text: string | null };
@@ -21,18 +21,21 @@ export default function MeetingPage() {
   const { name, isManager } = useRole();
   const [meeting, setMeeting] = useState<Meeting | null | undefined>();
   const [items, setItems] = useState<Item[]>([]);
+  const [offline, setOffline] = useState(false);
   const [active, setActive] = useState(-1);
   const [toast, setToast] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     Promise.all([
       supabase.from("meetings").select("*").eq("id", id).maybeSingle(),
       supabase.from("items").select("*").eq("meeting_id", id).order("source_timestamp", { ascending: true, nullsFirst: false }),
     ]).then(([m, i]) => {
+      setOffline(!!m.error || !!i.error);
       setItems((i.data as Item[]) ?? []);
       setMeeting(m.data as Meeting | null);
     });
   }, [id]);
+  useEffect(load, [load]);
 
   const lines = useMemo(() => linesOf(meeting?.transcript_text ?? ""), [meeting]);
   const lineFor = useMemo(() => new Map(items.map((i) => [i.id, lineOf(lines, i.source_quote)])), [items, lines]);
@@ -53,6 +56,7 @@ export default function MeetingPage() {
   }
 
   if (meeting === undefined) return <Page title="" back={BACK} wide><Loading /></Page>;
+  if (offline) return <Page title="Meeting" back={BACK}><Problem retry={load}>Could not load this meeting. Check your connection.</Problem></Page>;
   if (!meeting) return <Page title="Meeting not found" back={BACK}><Empty title="This meeting is not in your workspace" /></Page>;
 
   const trusted = items.filter((i) => i.review_state === "auto");

@@ -27,6 +27,7 @@ export default function ItemPage() {
   const [holds, setHolds] = useState<Linked[]>([]);
   const [older, setOlder] = useState<Linked | null>(null);
   const [change, setChange] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState({ text: "", owner: "", deadline_raw: "", status: "open" as ItemStatus });
   const [busy, setBusy] = useState("");
@@ -37,7 +38,8 @@ export default function ItemPage() {
   const say = (kind: "ok" | "err", text: string) => { setToast({ kind, text }); setTimeout(() => setToast(null), 5000); };
 
   const load = useCallback(async () => {
-    const { data } = await supabase.from("items").select("*").eq("id", id).maybeSingle();
+    const { data, error } = await supabase.from("items").select("*").eq("id", id).maybeSingle();
+    setOffline(!!error);
     const it = data as Item | null;
     if (!it) return setItem(null);
     const none = Promise.resolve({ data: null });
@@ -64,6 +66,7 @@ export default function ItemPage() {
   if (item === undefined) return <Page title=""><Loading /></Page>;
   const isTask = item?.type === "action_item";
   const back = isTask || !item ? { href: "/items", label: "Tasks" } : { href: "/decisions", label: "Decisions" };
+  if (!item && offline) return <Page title="Task" back={back}><Problem retry={load}>Could not load this. Check your connection.</Problem></Page>;
   if (!item) return <Page title="Not found" back={back}><Empty title="This task is not in your workspace" /></Page>;
 
   function edit() {
@@ -74,11 +77,14 @@ export default function ItemPage() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     setBusy("save");
+    // Finishing a task also frees the ones waiting for it, so it is a separate step.
+    const finishing = form.status === "done" && item!.status !== "done";
     try {
-      const res = await apiFetch(`/api/items/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: form.text.trim(), owner: form.owner.trim() || null, deadline_raw: form.deadline_raw.trim() || null, status: form.status }) });
+      const res = await apiFetch(`/api/items/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: form.text.trim(), owner: form.owner.trim() || null, deadline_raw: form.deadline_raw.trim() || null, ...(!finishing && { status: form.status }) }) });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       setEditing(false);
+      if (finishing) return await done();
       say("ok", "Saved.");
       load();
     } catch (err) {

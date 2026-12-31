@@ -43,6 +43,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "project_id is required" }, { status: 400 });
     }
 
+    if (meeting_id) {
+      const { data: meeting } = await supabase.from("meetings").select("id").eq("id", meeting_id).maybeSingle();
+      if (!meeting) return NextResponse.json({ error: "That meeting is not in this workspace." }, { status: 404 });
+    }
+
     const jitsiRoomName = `helm-${randomUUID()}`;
     // The user-entered display title (jitsi_room_name stays a technical id).
     const roomTitle = String(title || name || "").trim() || null;

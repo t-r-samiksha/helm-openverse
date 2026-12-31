@@ -118,7 +118,8 @@ const DAY = 86_400_000;
 export const isoToday = (plus = 0) => new Date(Date.now() + plus * DAY).toLocaleDateString("en-CA");
 export const daysTo = (iso: string) => Math.round((Date.parse(iso.slice(0, 10)) - Date.parse(isoToday())) / DAY);
 export const niceDate = (iso: string, weekday = true) =>
-  new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(weekday && { weekday: "short" }) });
+  // A plain day stays that day; a moment is shown on the reader's own day.
+  new Date(/T(?!00:00:00)/.test(iso) ? iso : `${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(weekday && { weekday: "short" }) });
 
 type Dated = { deadline_iso?: string | null; deadline_raw?: string | null; status: string };
 export const isLate = (i: Dated) => i.status !== "done" && !!i.deadline_iso && daysTo(i.deadline_iso) < 0;

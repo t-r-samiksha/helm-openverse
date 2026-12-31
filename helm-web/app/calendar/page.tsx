@@ -63,6 +63,8 @@ export default function CalendarPage() {
     const itemsRes = await supabase
       .from("items")
       .select("id, text, owner, deadline_iso, status")
+      .eq("type", "action_item")
+      .eq("review_state", "auto")
       .not("deadline_iso", "is", null);
 
     if (itemsRes.error) {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { supabase } from "@/lib/db";
 import { resolveDeadline } from "@/lib/deadline";
+import { ownerResolver } from "@/lib/pipeline";
 
 
 // GET /api/items/[id] — full item detail with meeting, contradictions, and dependency items
@@ -62,7 +63,7 @@ export async function PATCH(
     const allowed = [
       "text", "owner", "deadline_raw", "deadline_iso", "status", "depends_on",
       // Owner-conflict resolution from /review: assign the right user + clear the flag.
-      "owner_email", "owner_id", "review_state", "review_reason",
+      "owner_id", "review_state", "review_reason",
     ];
     // These may not exist in older DBs — drop them and retry if the column is missing.
     const optional = new Set(["owner_email", "owner_id", "review_reason"]);
@@ -76,6 +77,19 @@ export async function PATCH(
     }
 
     const itemId = (await params).id;
+
+    // The address always comes from the workspace's own people, never the browser.
+    if (updates.owner_id) {
+      const { data: person } = await supabase.from("users").select("id, name, email").eq("id", updates.owner_id).maybeSingle();
+      if (!person) return NextResponse.json({ error: "That person is not in this workspace." }, { status: 400 });
+      Object.assign(updates, { owner: person.name, owner_email: person.email });
+    } else if ("owner" in updates) {
+      const { data: before } = await supabase.from("items").select("owner").eq("id", itemId).maybeSingle();
+      if (before?.owner !== updates.owner) {
+        const { owner_id, owner_email } = (await ownerResolver())(updates.owner);
+        Object.assign(updates, { owner_id, owner_email });
+      }
+    }
 
     // Keep the calendar date in step with the words, or at-risk alerts would
     // keep using the old deadline.

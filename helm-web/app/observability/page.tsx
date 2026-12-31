@@ -6,6 +6,15 @@ import { useManagerGuard } from "../lib/useRole";
 import { useEffect, useState } from "react";
 import { btn, Page } from "../components/ui";
 
+/** Downloads a report that needs you to be signed in. */
+async function save(path: string, name: string) {
+  const res = await apiFetch(path).catch(() => null);
+  if (!res?.ok) return alert("Could not download the report. Please try again.");
+  const url = URL.createObjectURL(new Blob([JSON.stringify(await res.json(), null, 2)], { type: "application/json" }));
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 type Trace = {
   id: string;
   timestamp: string;
@@ -83,7 +92,7 @@ export default function ObservabilityPage() {
 
   return (
     <Page wide title="Under the hood" back={{ href: "/settings", label: "Settings" }} intro="What is running, every AI call it makes, and how your data is kept."
-      actions={<><a href="/api/architecture" target="_blank" rel="noreferrer" className={btn.second}>Architecture (JSON)</a><a href="/api/compliance/status" target="_blank" rel="noreferrer" className={btn.second}>Safety report (JSON)</a></>}>
+      actions={<><button onClick={() => save("/api/architecture", "helm-architecture.json")} className={btn.second}>Architecture (JSON)</button><button onClick={() => save("/api/compliance/status", "helm-safety-report.json")} className={btn.second}>Safety report (JSON)</button></>}>
       <div className="grid gap-x-12 gap-y-10 lg:grid-cols-2">
         <section>
           <h2 className="text-lg font-semibold text-ink">What is running</h2>

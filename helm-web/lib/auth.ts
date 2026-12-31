@@ -11,6 +11,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { ALL, NOBODY, SINGLE } from "@/lib/db";
+import { cleanPath, demoCost } from "@/lib/demo-rules";
 
 export const LEAD_ROLES = ["manager", "vp", "admin"];
 
@@ -56,11 +57,10 @@ const MEMBER_ROUTES: { path: RegExp; methods: string[] }[] = [
 ];
 
 export function accessFor(pathname: string, method: string): Access {
-  const path = pathname.replace(/\/+$/, "");
+  const path = cleanPath(pathname) ?? "";
   if (/^\/api\/auth\/(login|logout|signup|demo|invite)$/.test(path)) return "public";
   if (SERVICE_ROUTES.some((r) => r.test(path))) return "service";
   const m = method === "HEAD" ? "GET" : method;
-  if (path === "/api/setup-db" && m !== "GET") return "service";
   if (MEMBER_ROUTES.some((r) => r.path.test(path) && r.methods.includes(m))) return "member";
   return "lead";
 }
@@ -113,9 +113,6 @@ async function loadProfile(db: ReturnType<typeof serviceDb>, id: string): Promis
   const old = await db.from("users").select("name, role").eq("id", id).maybeSingle();
   return { data: old.data && { ...old.data, workspace: SINGLE, isDemo: false }, error: old.error };
 }
-
-/** Changes that would spoil the shared demo for the next visitor, or cost money. */
-const OFF_IN_DEMO = /^\/api\/(admin|integrations|evals|send|projects$|projects\/[^/]+$|projects\/[^/]+\/documents)/;
 
 /** Who is calling, or null when there is no valid session. */
 export async function getCaller(req: Request): Promise<Caller | null> {
@@ -180,7 +177,7 @@ export async function authorize(req: Request, access: Access): Promise<Response 
   if (access !== "member" && !caller.isLead) {
     return deny(403, "Only a team lead can do this.");
   }
-  if (caller.isDemo && !["GET", "HEAD"].includes(req.method) && OFF_IN_DEMO.test(new URL(req.url).pathname)) {
+  if (caller.isDemo && demoCost(req.method, new URL(req.url).pathname) === null) {
     return deny(403, "This is turned off in the demo. Create a free account to use it.");
   }
   return null;

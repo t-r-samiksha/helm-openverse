@@ -6,6 +6,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { getCaller } from "@/lib/auth";
 import { datesFrom } from "@/lib/demo-dates";
+import { DEMO_AI_POINTS } from "@/lib/demo-rules";
 import seed from "./demo-seed.json";
 
 export const DEMO_WORKSPACE = "de300000-0000-4000-8000-000000000001";
@@ -76,7 +77,7 @@ export async function refreshDemo(force = false) {
   if (error) throw new Error(error.message);
   const stale = new Date(Date.now() - (force ? 0 : FRESH_HOURS * 3_600_000)).toISOString();
   const claimed = must(
-    await db.from("projects").update({ demo_reset_at: new Date().toISOString() }).eq("id", DEMO_WORKSPACE)
+    await db.from("projects").update({ demo_reset_at: new Date().toISOString(), demo_ai_points: 0 }).eq("id", DEMO_WORKSPACE)
       .or(`demo_reset_at.is.null,demo_reset_at.lt.${stale}`).select("id")
   );
   if (!claimed?.length) return false;
@@ -92,15 +93,26 @@ export async function refreshDemo(force = false) {
 /** A session for one of the sample people. There is no password to leak. */
 export async function demoSession(role: "lead" | "member") {
   await refreshDemo();
-  const email = PEOPLE[role === "lead" ? 0 : 1].email;
-  const { data, error } = await service().auth.admin.generateLink({ type: "magiclink", email });
-  if (error) throw new Error(error.message);
+  const { name, email } = PEOPLE[role === "lead" ? 0 : 1];
+  const db = service();
+  const me = must(await db.from("users").select("id").eq("project_id", DEMO_WORKSPACE).eq("name", name).single());
+  // Visitors share this account, so undo anything one of them changed on it.
+  const reset = await db.auth.admin.updateUserById(me!.id, { email, email_confirm: true });
+  if (reset.error) throw new Error(reset.error.message);
   const anon = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  const signedIn = await anon.auth.verifyOtp({ token_hash: data.properties.hashed_token, type: "magiclink" });
-  if (signedIn.error || !signedIn.data.session) throw new Error(signedIn.error?.message ?? "No session");
-  return signedIn.data.session;
+  // Two visitors arriving together replace each other's one-time link, so try again.
+  let problem = "No session";
+  for (let i = 0; i < 4; i++) {
+    const { data, error } = await db.auth.admin.generateLink({ type: "magiclink", email });
+    if (error) throw new Error(error.message);
+    const signedIn = await anon.auth.verifyOtp({ token_hash: data.properties.hashed_token, type: "magiclink" });
+    if (signedIn.data.session) return signedIn.data.session;
+    problem = signedIn.error?.message ?? problem;
+    await new Promise((r) => setTimeout(r, 200 + Math.random() * 600));
+  }
+  throw new Error(problem);
 }
 
 /** True when visitors have added as many meetings as one demo round allows. */
@@ -109,6 +121,15 @@ async function demoIsFull(): Promise<boolean> {
   return (count ?? 0) >= seed.meetings.length + DEMO_MEETINGS;
 }
 const DEMO_FULL = "The demo has had a lot of meetings added today. Create a free account to add your own.";
+
+/** Takes AI points from this demo round; a refusal when they are used up. */
+export async function spendDemo(points: number): Promise<Response | null> {
+  if (!points) return null;
+  const { data, error } = await service().rpc("spend_demo_points", { points, cap: DEMO_AI_POINTS });
+  if (error) console.error("Demo counter failed:", error.message);
+  if (data === true) return null;
+  return Response.json({ error: "The demo has been busy today, so its AI is resting for a few hours. Create a free account to keep going." }, { status: 429 });
+}
 
 /** Refuses another meeting when the shared demo is full; null when it is fine to go on. */
 export async function demoLimit(req: Request): Promise<Response | null> {

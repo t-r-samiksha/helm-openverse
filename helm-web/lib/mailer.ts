@@ -2,6 +2,9 @@
 // (100 emails/day, no card); otherwise returns false so the UI says plainly
 // that nothing was sent.
 
+/** Words from a meeting or a person are text in an email, never markup. */
+export const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export async function sendEmail(to: string, subject: string, body: string): Promise<boolean> {
   if (!to || to.endsWith(".example")) return false; // demo people have no inbox
 

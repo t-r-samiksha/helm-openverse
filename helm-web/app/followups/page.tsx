@@ -13,7 +13,7 @@ type Followup = {
   items: { text: string; owner: string | null; deadline_raw: string | null; deadline_iso: string | null; status: string; meetings: { title: string | null } | null } | null;
 };
 const TONE: Record<number, string> = { 1: "Friendly", 2: "Firm, with their manager copied", 3: "Urgent" };
-const RESULT: Record<string, [string, string]> = { sent: ["Sent", "text-ok"], approved: ["Approved", "text-brand"], rejected: ["Not sent", "text-soft"] };
+const RESULT: Record<string, [string, string]> = { sent: ["Sent", "text-ok"], approved: ["Approved", "text-brand"], rejected: ["Not sent", "text-soft"], resolved: ["Task finished", "text-ok"] };
 
 export default function FollowupsPage() {
   useManagerGuard();

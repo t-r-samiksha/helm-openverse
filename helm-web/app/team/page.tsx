@@ -45,7 +45,7 @@ export default function TeamPage() {
 
     const [usersRes, itemsRes] = await Promise.all([
       supabase.from("users").select("id, name, email, role, manager_id"),
-      supabase.from("items").select("*").eq("type", "action_item"),
+      supabase.from("items").select("*").eq("type", "action_item").eq("review_state", "auto"),
     ]);
 
     if (usersRes.error) {
@@ -74,13 +74,13 @@ export default function TeamPage() {
     const byOwner = new Map<string, Item[]>();
     for (const it of items) {
       if (!it.owner) continue;
-      const arr = byOwner.get(it.owner) ?? [];
+      const arr = byOwner.get(it.owner.toLowerCase()) ?? [];
       arr.push(it);
-      byOwner.set(it.owner, arr);
+      byOwner.set(it.owner.toLowerCase(), arr);
     }
 
     const built: TeamRow[] = visible.map((u) => {
-      return { id: u.id, name: u.name, role: u.role, items: byOwner.get(u.name) ?? [] };
+      return { id: u.id, name: u.name, role: u.role, items: byOwner.get((u.name ?? "").toLowerCase()) ?? [] };
     });
 
     setError(null);

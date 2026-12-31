@@ -6,7 +6,8 @@ import { useParams, useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { Loader2, Radio } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { btn } from "../../components/ui";
+import Link from "next/link";
+import { btn, Page, Problem } from "../../components/ui";
 import RoomControls from "../../components/rooms/RoomControls";
 import { useMeetingRecorder } from "../../components/rooms/useMeetingRecorder";
 
@@ -24,6 +25,7 @@ export default function RoomPage() {
   const roomName = params.id as string;
 
   const [ended, setEnded] = useState(false);
+  const [lost, setLost] = useState<{ why: string; url: string | null } | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string>("Helm user");
   const [email, setEmail] = useState<string>("");
@@ -102,14 +104,16 @@ export default function RoomPage() {
     if (recorder.recording) {
       setProcessing("Saving the recording...");
       const blob = await recorder.stop();
+      // If saving fails, the host keeps the recording and can add it by hand.
+      const keep = (why: string) => {
+        setProcessing("");
+        setLost({ why, url: blob ? URL.createObjectURL(blob) : null });
+      };
       // Vercel rejects request bodies over 4.5 MB before our route even runs
       // (it would surface as an opaque "Save failed"). At the recorder's
       // 24 kbps that is roughly a 25-minute meeting.
       if (blob && blob.size > 4.4 * 1024 * 1024) {
-        setProcessing(
-          `Recording is ${(blob.size / 1024 / 1024).toFixed(1)} MB, over the 4.5 MB limit, so it can't be saved here.`
-        );
-        await new Promise((r) => setTimeout(r, 6000));
+        return keep(`This recording is ${(blob.size / 1024 / 1024).toFixed(1)} MB, and Helm can save up to 4.4 MB.`);
       } else if (blob) {
         try {
           setProcessing("Writing down what was said. This can take a minute...");
@@ -152,9 +156,9 @@ export default function RoomPage() {
             router.push(`/meetings/${data.meeting_id}`);
             return;
           }
-          setProcessing(`Could not save the meeting. ${data.error || ""}`);
+          return keep(`The meeting was not saved. ${data.error || ""}`.trim());
         } catch {
-          setProcessing("Could not save the recording.");
+          return keep("The meeting was not saved. Check your connection.");
         }
       }
     }
@@ -171,6 +175,15 @@ export default function RoomPage() {
     router.push("/");
   }, [recorder, title, room, isHost, router]);
 
+  if (lost) return (
+    <Page title="Your recording is safe" back={{ href: "/meetings", label: "Meetings" }}>
+      <Problem>{lost.why}</Problem>
+      <div className="mt-5 flex flex-wrap gap-2">
+        {lost.url && <a href={lost.url} download={`${title}.webm`} className={btn.primary}>Download the recording</a>}
+        <Link href="/upload" target="_blank" className={btn.second}>Add it as a meeting</Link>
+      </div>
+    </Page>
+  );
   return (
     <div className="mx-auto max-w-[88rem] px-4 py-6 md:px-10">
       <RoomControls title={title} recording={recorder.recording} onEnd={endMeeting} isHost={isHost} />

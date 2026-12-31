@@ -7,7 +7,8 @@
 import { createWorkflow, createStep } from "@mastra/core/workflows";
 import { supabase as scoped } from "@/lib/db";
 import { z } from "zod";
-import { sendEmail } from "@/lib/mailer";
+import { escapeHtml, sendEmail } from "@/lib/mailer";
+import { ownerAddress } from "@/lib/people";
 import { announce } from "@/lib/integrations";
 
 const supa = () => scoped;
@@ -99,14 +100,12 @@ const createRemindersStep = createStep({
       // Email the owner (best-effort). owner is a display name → look up the
       // matching user's email; skip the email if there's no match.
       if (item.owner) {
-        let who = supabase.from("users").select("email").ilike("name", item.owner);
-        if (byWorkspace && item.project_id) who = who.eq("project_id", item.project_id);
-        const { data: owner } = await who.limit(1).maybeSingle();
-        if (owner?.email) {
+        const address = await ownerAddress(item, byWorkspace ? item.project_id : null);
+        if (address) {
           await sendEmail(
-            owner.email,
+            address,
             `Helm reminder: "${item.text.slice(0, 60)}" is due ${dueStr}`,
-            `<p>Reminder: <strong>${item.text}</strong> is due on <strong>${dueStr}</strong>.</p><p>Please update your progress in Helm.</p>`
+            `<p>Reminder: <strong>${escapeHtml(item.text)}</strong> is due on <strong>${dueStr}</strong>.</p><p>Please update your progress in Helm.</p>`
           ).catch((e) => console.error("Reminder email failed:", e));
         }
       }
