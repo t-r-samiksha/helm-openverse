@@ -55,7 +55,7 @@ const MEMBER_ROUTES: { path: RegExp; methods: string[] }[] = [
 
 export function accessFor(pathname: string, method: string): Access {
   const path = pathname.replace(/\/+$/, "");
-  if (/^\/api\/auth\/(login|logout|signup)$/.test(path)) return "public";
+  if (/^\/api\/auth\/(login|logout|signup|demo)$/.test(path)) return "public";
   if (SERVICE_ROUTES.some((r) => r.test(path))) return "service";
   const m = method === "HEAD" ? "GET" : method;
   if (MEMBER_ROUTES.some((r) => r.path.test(path) && r.methods.includes(m))) return "member";

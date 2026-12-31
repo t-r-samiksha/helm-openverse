@@ -24,10 +24,10 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Helm",
+    default: "Helm | Where meetings turn into finished work",
     template: "Helm | %s",
   },
-  description: "Meeting intelligence — decisions, action items, and trust scores.",
+  description: "Helm finds what your team promised in a meeting, checks it against the exact words, and follows up until it is done.",
 };
 
 export default function RootLayout({

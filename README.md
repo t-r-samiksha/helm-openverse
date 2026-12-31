@@ -334,20 +334,20 @@ Helm/
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screens/dashboard.jpg" alt="Dashboard screen"><br><b>Dashboard</b><br>What's late, stuck and done across the team</td>
-<td width="50%"><img src="docs/screens/trust.jpg" alt="Why trust this? screen"><br><b>Why trust this?</b><br>The exact words behind a task, and every check it passed</td>
+<td width="50%"><img src="helm-web/public/screens/dashboard.jpg" alt="Dashboard screen"><br><b>Dashboard</b><br>What's late, stuck and done across the team</td>
+<td width="50%"><img src="helm-web/public/screens/trust.jpg" alt="Why trust this? screen"><br><b>Why trust this?</b><br>The exact words behind a task, and every check it passed</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screens/review.jpg" alt="Review queue screen"><br><b>Review queue</b><br>A task given to the wrong person, with the suggested fix</td>
-<td width="50%"><img src="docs/screens/decisions.jpg" alt="Decisions screen"><br><b>Decisions</b><br>Changed decisions side by side, with the reason</td>
+<td width="50%"><img src="helm-web/public/screens/review.jpg" alt="Review queue screen"><br><b>Review queue</b><br>A task given to the wrong person, with the suggested fix</td>
+<td width="50%"><img src="helm-web/public/screens/decisions.jpg" alt="Decisions screen"><br><b>Decisions</b><br>Changed decisions side by side, with the reason</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screens/ask.jpg" alt="Ask screen"><br><b>Ask</b><br>An answer that names the meeting it came from</td>
-<td width="50%"><img src="docs/screens/approvals.jpg" alt="Approval queue screen"><br><b>Approval queue</b><br>Follow-ups wait here until a person presses send</td>
+<td width="50%"><img src="helm-web/public/screens/ask.jpg" alt="Ask screen"><br><b>Ask</b><br>An answer that names the meeting it came from</td>
+<td width="50%"><img src="helm-web/public/screens/approvals.jpg" alt="Approval queue screen"><br><b>Approval queue</b><br>Follow-ups wait here until a person presses send</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screens/chat.jpg" alt="Team chat screen"><br><b>Team chat</b><br>Live chat next to the work</td>
-<td width="50%"><img src="docs/screens/report.jpg" alt="Weekly report screen"><br><b>Weekly report</b><br>Done, pending, and what was decided</td>
+<td width="50%"><img src="helm-web/public/screens/chat.jpg" alt="Team chat screen"><br><b>Team chat</b><br>Live chat next to the work</td>
+<td width="50%"><img src="helm-web/public/screens/report.jpg" alt="Weekly report screen"><br><b>Weekly report</b><br>Done, pending, and what was decided</td>
 </tr>
 </table>
 

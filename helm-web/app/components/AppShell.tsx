@@ -7,6 +7,9 @@ import Sidebar from "./Sidebar";
 import Topbar from "./Topbar";
 import MobileBottomNav from "./MobileBottomNav";
 import { labelForPath } from "./nav";
+import dynamic from "next/dynamic";
+
+const Landing = dynamic(() => import("./landing/Landing"));
 
 /** Routes that render WITHOUT the app chrome (no sidebar/topbar). */
 const AUTH_ROUTES = ["/login", "/signup"];
@@ -20,11 +23,13 @@ function isAuthRoute(pathname: string) {
  * - Auth pages (/login, /signup) render bare (full-screen, no nav).
  * - All other pages get the Sidebar + Topbar and require a session;
  *   unauthenticated users are redirected to /login.
+ * - "/" is the landing page for visitors and the dashboard once signed in.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const authRoute = isAuthRoute(pathname);
+  const home = pathname === "/";
 
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
@@ -50,20 +55,24 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // Redirect unauthenticated users away from protected pages.
   useEffect(() => {
-    if (authChecked && !authed && !authRoute) {
+    if (authChecked && !authed && !authRoute && !home) {
       router.replace("/login");
     }
-  }, [authChecked, authed, authRoute, router]);
+  }, [authChecked, authed, authRoute, home, router]);
 
   // Keep the browser tab title in sync with the current page (Phase 6.4).
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.title = authRoute ? "Helm | Sign in" : `Helm | ${labelForPath(pathname)}`;
-  }, [pathname, authRoute]);
+    document.title = authRoute
+      ? `Helm | ${pathname.startsWith("/signup") ? "Create account" : "Sign in"}`
+      : home && !authed
+        ? "Helm | Where meetings turn into finished work"
+        : `Helm | ${labelForPath(pathname)}`;
+  }, [pathname, authRoute, home, authed]);
 
   // Auth pages: render bare.
   if (authRoute) {
-    return <div className="min-h-screen bg-slate-950 text-slate-100">{children}</div>;
+    return <>{children}</>;
   }
 
   // Protected pages: wait for the auth check, then guard.
@@ -74,6 +83,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
     );
   }
+
+  if (!authed && home) return <Landing />;
 
   if (!authed) {
     // Redirect is in-flight; render nothing to avoid a flash of content.
