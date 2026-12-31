@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
 import { google } from "@ai-sdk/google";
 import { embed } from "ai";
 import { requireLead } from "@/lib/auth";
@@ -8,10 +8,6 @@ import { ownerResolver } from "@/lib/pipeline";
 import { upsertItemEmbeddings } from "@/lib/vector-store";
 import type { Verdict } from "@/lib/verifier";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 /** Search must find the approved wording; quarantined items were never added to it. */
 async function makeSearchable(id: string) {

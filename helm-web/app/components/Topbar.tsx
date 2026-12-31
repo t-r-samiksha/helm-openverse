@@ -7,6 +7,7 @@ import type { User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
 import { labelForPath } from "./nav";
 import NotificationBell from "./NotificationBell";
+import { signOut, useWorkspace } from "../lib/project";
 
 /**
  * Full-width top bar: breadcrumb on the left, notifications + user avatar on
@@ -17,6 +18,7 @@ export default function Topbar({ onMenu }: { onMenu: () => void }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const workspace = useWorkspace();
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => setUser(data.user));
@@ -26,8 +28,8 @@ export default function Topbar({ onMenu }: { onMenu: () => void }) {
     return () => sub.subscription.unsubscribe();
   }, []);
 
-  async function signOut() {
-    await supabase.auth.signOut();
+  async function leave() {
+    await signOut();
     router.push("/login");
   }
 
@@ -46,13 +48,18 @@ export default function Topbar({ onMenu }: { onMenu: () => void }) {
         </button>
         {/* Breadcrumb */}
         <nav className="flex items-center text-sm">
-          <span className="font-display text-slate-500">Helm</span>
+          <span className="font-display text-slate-500">{workspace?.name ?? "Helm"}</span>
           <span className="mx-2 text-slate-700">/</span>
           <span className="font-medium text-slate-100">{labelForPath(pathname)}</span>
         </nav>
       </div>
 
       <div className="flex items-center gap-2">
+        {workspace?.isDemo && (
+          <button onClick={async () => { await signOut(); router.push("/signup"); }} className="rounded-lg bg-blue-950 px-3 py-1.5 text-sm text-blue-200 hover:bg-blue-900">
+            Demo<span className="hidden sm:inline">. Create your own workspace</span>
+          </button>
+        )}
         <NotificationBell />
 
         {/* User avatar + menu */}
@@ -77,7 +84,7 @@ export default function Topbar({ onMenu }: { onMenu: () => void }) {
               </div>
               {user ? (
                 <button
-                  onClick={signOut}
+                  onClick={leave}
                   className="block w-full px-4 py-2.5 text-left text-sm text-slate-300 hover:bg-slate-800"
                 >
                   Sign out

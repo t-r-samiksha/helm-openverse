@@ -10,12 +10,13 @@
  */
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { ALL, NOBODY, SINGLE } from "@/lib/db";
 
 export const LEAD_ROLES = ["manager", "vp", "admin"];
 
 export type Caller =
-  | { kind: "user"; id: string; role: string; name: string; isLead: boolean }
-  | { kind: "service"; isLead: true };
+  | { kind: "user"; id: string; role: string; name: string; isLead: boolean; workspace: string; isDemo: boolean }
+  | { kind: "service"; isLead: true; workspace: string; isDemo: false };
 
 export type Access = "public" | "member" | "lead" | "service";
 
@@ -55,9 +56,10 @@ const MEMBER_ROUTES: { path: RegExp; methods: string[] }[] = [
 
 export function accessFor(pathname: string, method: string): Access {
   const path = pathname.replace(/\/+$/, "");
-  if (/^\/api\/auth\/(login|logout|signup|demo)$/.test(path)) return "public";
+  if (/^\/api\/auth\/(login|logout|signup|demo|invite)$/.test(path)) return "public";
   if (SERVICE_ROUTES.some((r) => r.test(path))) return "service";
   const m = method === "HEAD" ? "GET" : method;
+  if (path === "/api/setup-db" && m !== "GET") return "service";
   if (MEMBER_ROUTES.some((r) => r.path.test(path) && r.methods.includes(m))) return "member";
   return "lead";
 }
@@ -96,11 +98,28 @@ async function retryRead<T>(read: () => Promise<T>, failed: (r: T) => boolean): 
   return result;
 }
 
+type Profile = { name: string | null; role: string | null; workspace: string; isDemo: boolean };
+
+async function loadProfile(db: ReturnType<typeof serviceDb>, id: string): Promise<{ data: Profile | null; error: unknown }> {
+  const { data, error } = await db.from("users").select("name, role, project_id, projects(is_demo)").eq("id", id).maybeSingle();
+  if (!error) {
+    const project = data?.projects as unknown as { is_demo: boolean } | null;
+    return { data: data && { name: data.name, role: data.role, workspace: data.project_id ?? NOBODY, isDemo: !!project?.is_demo }, error: null };
+  }
+  // Before supabase/workspaces.sql has been run there is only one workspace.
+  if (error.code !== "42703" && error.code !== "PGRST200") return { data: null, error };
+  const old = await db.from("users").select("name, role").eq("id", id).maybeSingle();
+  return { data: old.data && { ...old.data, workspace: SINGLE, isDemo: false }, error: old.error };
+}
+
+/** Changes that would spoil the shared demo for the next visitor, or cost money. */
+const OFF_IN_DEMO = /^\/api\/(admin|integrations|evals|send|projects$|projects\/[^/]+$|projects\/[^/]+\/documents)/;
+
 /** Who is calling, or null when there is no valid session. */
 export async function getCaller(req: Request): Promise<Caller | null> {
   const token = bearer(req);
   if (!token) return null;
-  if (isServiceSecret(token)) return { kind: "service", isLead: true };
+  if (isServiceSecret(token)) return { kind: "service", isLead: true, workspace: ALL, isDemo: false };
 
   const key = createHash("sha256").update(token).digest("hex");
   const hit = cache.get(key);
@@ -121,7 +140,7 @@ export async function getCaller(req: Request): Promise<Caller | null> {
 
   const userId = data.user.id;
   const { data: profile, error: profileErr } = await retryRead(
-    async () => await db.from("users").select("name, role").eq("id", userId).maybeSingle(),
+    async () => await loadProfile(db, userId),
     (r) => !!r.error
   );
   if (profileErr) throw new Error("Could not load your profile. Please try again.");
@@ -133,6 +152,8 @@ export async function getCaller(req: Request): Promise<Caller | null> {
     role,
     name: profile?.name ?? "",
     isLead: LEAD_ROLES.includes(role),
+    workspace: profile?.workspace ?? NOBODY,
+    isDemo: profile?.isDemo ?? false,
   };
   if (cache.size > 500) cache.clear();
   cache.set(key, { caller, until: Date.now() + TTL_MS });
@@ -156,6 +177,9 @@ export async function authorize(req: Request, access: Access): Promise<Response 
   }
   if (access !== "member" && !caller.isLead) {
     return deny(403, "Only a team lead can do this.");
+  }
+  if (caller.isDemo && !["GET", "HEAD"].includes(req.method) && OFF_IN_DEMO.test(new URL(req.url).pathname)) {
+    return deny(403, "This is turned off in the demo. Create a free account to use it.");
   }
   return null;
 }

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { google } from "@ai-sdk/google";
 import { GENERATION_MODEL_NAME, generationModel, stripReasoning } from "@/lib/model";
-import { createClient } from "@supabase/supabase-js";
+import { supabase as scoped } from "@/lib/db";
 import { embed, generateText } from "ai";
 import { quoteWindow } from "@/lib/evidence";
 import { checkRateLimit, clientKey, sanitizeInput, securityHeaders } from "@/lib/security";
@@ -28,7 +28,7 @@ const KNOWLEDGE_ASSISTANT_PROMPT = `You are Helm's knowledge assistant. Answer t
 async function itemHistory(ids: string[]) {
   const out = new Map<string, { quote: string; date: string; changes: string; around: string }>();
   if (!ids.length) return out;
-  const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+  const db = scoped;
   const list = `(${ids.join(",")})`;
   const [items, clashes] = await Promise.all([
     db.from("items").select("id, source_quote, meetings(date, transcript_text)").in("id", ids),

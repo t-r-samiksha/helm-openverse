@@ -1,13 +1,9 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
 import { GENERATION_MODEL_NAME } from "@/lib/model";
 import { securityHeaders } from "@/lib/security";
 import { vectorStoreHealth } from "@/lib/vector-store";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 // GET /api/settings/health — live status of every external dependency.
 export async function GET() {
@@ -48,7 +44,7 @@ export async function GET() {
             : "GROQ_API_KEY missing (transcription and extraction disabled)",
           model: GENERATION_MODEL_NAME,
         },
-        slack: { ok: has("SLACK_WEBHOOK_URL"), detail: has("SLACK_WEBHOOK_URL") ? "webhook configured" : "SLACK_WEBHOOK_URL not set (notifications off)" },
+        email: { ok: has("RESEND_API_KEY"), detail: has("RESEND_API_KEY") ? "Resend is set up" : "RESEND_API_KEY missing (no emails are sent)" },
       },
     },
     { headers: securityHeaders() }

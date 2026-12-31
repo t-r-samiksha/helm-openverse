@@ -10,7 +10,8 @@ import ChannelList from "./ChannelList";
 import MessageThread from "./MessageThread";
 import MessageComposer from "./MessageComposer";
 import ChannelMembersButton from "./ChannelMembersButton";
-import { CHAT_PROJECT_ID as PROJECT_ID, getLastRead, setLastRead } from "./unread";
+import { PROJECT_ID } from "@/app/lib/project";
+import { getLastRead, setLastRead } from "./unread";
 
 type DirectoryUser = { id: string; name: string; email?: string; role?: string };
 

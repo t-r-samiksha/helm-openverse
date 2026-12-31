@@ -1,11 +1,8 @@
+import { demoLimit } from "@/lib/demo";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
 import { addSpeakerLabels, unlabeledTranscript, whisperSegments } from "@/lib/diarize";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 const GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -16,6 +13,8 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
+    const full = await demoLimit(req);
+    if (full) return full;
 
     const { data: meeting, error: meetingErr } = await supabase
       .from("meetings")

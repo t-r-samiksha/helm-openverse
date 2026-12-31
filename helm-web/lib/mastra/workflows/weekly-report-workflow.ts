@@ -3,13 +3,12 @@
  * from POST /api/reports/weekly/generate: aggregate → persist → Slack.
  */
 import { createWorkflow, createStep } from "@mastra/core/workflows";
-import { createClient } from "@supabase/supabase-js";
+import { supabase as scoped } from "@/lib/db";
 import { z } from "zod";
+import { announce } from "@/lib/integrations";
 import { weekSummary } from "../../week-summary";
 
-function supa() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-}
+const supa = () => scoped;
 
 const inputSchema = z.object({ project_id: z.string() });
 
@@ -73,8 +72,8 @@ const aggregateStep = createStep({
 });
 
 const notifyStep = createStep({
-  id: "notify-slack",
-  description: "Push the weekly report summary to Slack (if configured)",
+  id: "notify-team",
+  description: "Post the weekly report to the chat tools this workspace connected",
   inputSchema: aggregateStep.outputSchema,
   outputSchema: z.object({
     success: z.boolean(),
@@ -83,32 +82,23 @@ const notifyStep = createStep({
   }),
   execute: async ({ inputData }) => {
     const { report, zeroROI } = inputData;
-    const slackUrl = process.env.SLACK_WEBHOOK_URL;
-    if (slackUrl) {
-      const lines = [
-        `*Helm Weekly Report* (${report.period_start.slice(0, 10)} → ${report.period_end.slice(0, 10)})`,
-        `• Meetings held: ${report.meetings_count}`,
-        `• Items completed: ${report.items_completed}`,
-        `• Items pending: ${report.items_pending}`,
-        `• Items at risk/blocked: ${report.items_at_risk}`,
-      ];
-      if (report.major_decisions.length > 0) {
-        lines.push(`• Key decisions:\n  - ${report.major_decisions.slice(0, 3).join("\n  - ")}`);
-      }
-      if (zeroROI.length > 0) lines.push(`• :warning: Zero-output meetings: ${zeroROI.join(", ")}`);
-      await fetch(slackUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: lines.join("\n") }),
-      }).catch((e) => console.error("Slack notification failed:", e));
-    }
+    const lines = [
+      `Helm weekly report, ${report.period_start.slice(0, 10)} to ${report.period_end.slice(0, 10)}`,
+      `Meetings: ${report.meetings_count}`,
+      `Done: ${report.items_completed}`,
+      `Pending: ${report.items_pending}`,
+      `Late or stuck: ${report.items_at_risk}`,
+      ...report.major_decisions.slice(0, 3).map((d: string) => `Decided: ${d}`),
+    ];
+    if (zeroROI.length > 0) lines.push(`Meetings that produced nothing: ${zeroROI.join(", ")}`);
+    await announce(inputData.project_id, lines.join("\n"));
     return { success: true, report };
   },
 });
 
 export const weeklyReportWorkflow = createWorkflow({
   id: "weekly-report",
-  description: "Aggregates a project's last 7 days into a persisted weekly report and pushes it to Slack.",
+  description: "Aggregates a project's last 7 days into a persisted weekly report and posts it to connected chat tools.",
   inputSchema,
   outputSchema: notifyStep.outputSchema,
 })

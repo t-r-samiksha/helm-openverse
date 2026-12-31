@@ -1,5 +1,6 @@
+import { demoLimit } from "@/lib/demo";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
 import {
   applySpeakerTimeline,
   addSpeakerLabels,
@@ -9,10 +10,6 @@ import {
 import { ingestTranscript, type IngestResult } from "@/lib/pipeline";
 import { sanitizeInput } from "@/lib/security";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 const GROQ_URL = "https://api.groq.com/openai/v1/audio/transcriptions";
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -33,6 +30,8 @@ export const maxDuration = 300;
  */
 export async function POST(req: NextRequest) {
   try {
+    const full = await demoLimit(req);
+    if (full) return full;
     const form = await req.formData();
     const file = form.get("file");
     const title = String(form.get("title") || "Live meeting");

@@ -1,8 +1,6 @@
 import { apiFetch } from "@/app/lib/apiFetch";
 import { supabase } from "@/lib/supabase";
-
-// Single hardcoded project until the pipeline supports real multi-project selection.
-export const CHAT_PROJECT_ID = "a1b2c3d4-0000-0000-0000-000000000001";
+import { PROJECT_ID } from "@/app/lib/project";
 
 // Per-user, per-channel "last read" timestamps, kept client-side since the
 // channel_members table has no read-receipt column yet.
@@ -38,7 +36,7 @@ export function onChannelRead(callback: () => void): () => void {
  */
 async function getVisibleChannelIds(userId: string): Promise<string[]> {
   const [channelsRes, { data: memberRows }] = await Promise.all([
-    apiFetch(`/api/channels?project_id=${CHAT_PROJECT_ID}`).then((r) => r.json()),
+    apiFetch(`/api/channels?project_id=${PROJECT_ID}`).then((r) => r.json()),
     supabase.from("channel_members").select("channel_id, user_id"),
   ]);
   const rawChannels: { id: string; is_dm: boolean }[] = channelsRes.channels ?? [];

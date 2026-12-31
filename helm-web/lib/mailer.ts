@@ -3,7 +3,7 @@
 // that nothing was sent.
 
 export async function sendEmail(to: string, subject: string, body: string): Promise<boolean> {
-  if (!to) return false;
+  if (!to || to.endsWith(".example")) return false; // demo people have no inbox
 
   if (process.env.RESEND_API_KEY) {
     try {

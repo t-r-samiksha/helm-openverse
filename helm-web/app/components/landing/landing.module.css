@@ -308,6 +308,12 @@
 .form input:focus { outline: 3px solid var(--blue); outline-offset: 0; border-color: transparent; }
 .form .primary { width: 100%; cursor: pointer; }
 .form .primary:disabled { opacity: 0.6; cursor: default; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; border: 0; padding: 0; margin: 0; }
+.choice legend { font-weight: 600; margin-bottom: 0.4rem; padding: 0; }
+.form .choice label { display: flex; align-items: center; gap: 0.55rem; padding: 0.7rem 0.8rem; border: 1.5px solid #8f92b8; border-radius: 0.6rem; background: #fff; cursor: pointer; }
+.form .choice label:has(input:checked) { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); font-weight: 600; }
+.form .choice label:has(input:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px; }
+.form .choice input { width: auto; accent-color: var(--blue); }
 .error, .notice { border-radius: 0.6rem; padding: 0.7rem 0.9rem; background: #fbe9e7; color: #8c241b; }
 .notice { background: #e2f4ec; color: #0f5c3b; }
 .swap { margin-top: 1.25rem; color: var(--soft); }

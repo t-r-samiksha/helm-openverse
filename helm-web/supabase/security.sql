@@ -1,3 +1,5 @@
+-- Do not run this again after workspaces.sql: it would bring back rules that let
+-- people see other workspaces. If you did, run workspaces.sql once more.
 -- Helm: database access rules (row-level security).
 -- Run once in the Supabase SQL Editor, AFTER deploying the matching app code.
 -- Safe to re-run. Changes permissions only; no rows are changed or deleted.

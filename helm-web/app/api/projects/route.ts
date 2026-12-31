@@ -1,10 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { NextResponse } from "next/server";
+import { supabase } from "@/lib/db";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 // GET /api/projects — list all projects with aggregate counts
 export async function GET() {
@@ -54,28 +50,6 @@ export async function GET() {
     }));
 
     return NextResponse.json({ projects: enriched });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-}
-
-// POST /api/projects
-// Body: { name, owners?: string[] }
-export async function POST(req: NextRequest) {
-  try {
-    const { name } = await req.json();
-    if (!name) {
-      return NextResponse.json({ error: "name is required" }, { status: 400 });
-    }
-
-    const { data, error } = await supabase
-      .from("projects")
-      .insert({ name })
-      .select()
-      .single();
-
-    if (error) throw new Error(error.message);
-    return NextResponse.json({ project: data }, { status: 201 });
   } catch (error: any) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }

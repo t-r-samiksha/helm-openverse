@@ -12,6 +12,7 @@ import { KANBAN_COLUMNS } from "../../components/types";
 import StatusPill from "../../components/StatusPill";
 import TrustScoreBadge from "../../components/TrustScoreBadge";
 import DependencyChips from "../../components/items/DependencyChips";
+import SendTask from "../../components/items/SendTask";
 import ProofPanel from "../../components/proof/ProofPanel";
 import { useRole } from "../../lib/useRole";
 
@@ -352,8 +353,9 @@ export default function ItemDetailPage() {
           </div>
         )}
 
+        {item.type === "action_item" && <SendTask itemId={item.id} links={item.external_links ?? {}} canSend={isManager && item.review_state === "auto"} />}
+
         {/* State timeline (best-effort — no dedicated history table yet) */}
-        {/* TODO: Replace with a real state_history query when Member 1 adds it. */}
         <div className="mb-6">
           <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500">History</p>
           <ol className="space-y-1 text-xs text-slate-400">

@@ -5,15 +5,10 @@
  * inline route was missing.
  */
 import { createWorkflow, createStep } from "@mastra/core/workflows";
-import { createClient } from "@supabase/supabase-js";
+import { supabase as scoped } from "@/lib/db";
 import { z } from "zod";
 
-function supa() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-}
+const supa = () => scoped;
 
 function daysBetween(a: string, b: string): number {
   return Math.round((new Date(b).getTime() - new Date(a).getTime()) / (1000 * 60 * 60 * 24));

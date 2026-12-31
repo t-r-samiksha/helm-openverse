@@ -5,16 +5,14 @@
  * (or nothing) to a carried accumulator; the final step sorts by severity.
  */
 import { createWorkflow, createStep } from "@mastra/core/workflows";
-import { createClient } from "@supabase/supabase-js";
+import { supabase as scoped } from "@/lib/db";
 import { google } from "@ai-sdk/google";
 import { embed, embedMany } from "ai";
 import { z } from "zod";
 import { searchItems } from "@/lib/vector-store";
 import { recurringBlockers, type BlockedItem } from "@/lib/blockers";
 
-function supa() {
-  return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
-}
+const supa = () => scoped;
 const embeddingModel = google.textEmbeddingModel("gemini-embedding-001");
 
 const SignalSchema = z.object({

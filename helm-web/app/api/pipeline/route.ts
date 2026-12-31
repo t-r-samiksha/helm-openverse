@@ -1,3 +1,4 @@
+import { demoLimit } from "@/lib/demo";
 import { NextRequest, NextResponse } from "next/server";
 import { addSpeakerLabels, applySpeakerTimeline, unlabeledTranscript, whisperSegments } from "@/lib/diarize";
 import { InjectionError, ingestTranscript } from "@/lib/pipeline";
@@ -62,6 +63,8 @@ async function transcribeAudio(
 
 export async function POST(req: NextRequest) {
   try {
+    const full = await demoLimit(req);
+    if (full) return full;
     // Rate limit: max 10 pipeline runs per minute per client (this is the most
     // expensive endpoint). Non-restructuring guard at the very top.
     const clientIp = req.headers.get("x-forwarded-for") || "unknown";

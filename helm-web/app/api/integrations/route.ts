@@ -1,84 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
+import { connect, isTaskTool, readForm, seal, ToolError, TOOLS, type Tool } from "@/lib/integrations";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
+const SHOWN = "id, tool, settings, health_status, last_sync_at, created_at"; // never the secret
 
-// GET /api/integrations?workspace_id=
-export async function GET(req: NextRequest) {
-  try {
-    const workspaceId = req.nextUrl.searchParams.get("workspace_id");
-    if (!workspaceId) {
-      return NextResponse.json({ error: "workspace_id is required" }, { status: 400 });
-    }
-
-    const { data, error } = await supabase
-      .from("integration_configs")
-      .select(
-        "id, workspace_id, tool, project_key, health_status, last_sync_at, created_at, type_map, priority_map, field_map"
-      )
-      .eq("workspace_id", workspaceId)
-      .order("created_at", { ascending: false });
-
-    if (error) {
-      throw new Error(
-        error.message.includes("Could not find the table")
-          ? "The Integrations table is missing. Run supabase/integrations.sql in Supabase first."
-          : error.message
-      );
-    }
-    return NextResponse.json({ integrations: data || [] });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+/** GET /api/integrations : this workspace's connected tools. */
+export async function GET() {
+  const { data, error } = await supabase.from("integration_configs").select(SHOWN).not("secret", "is", null).order("created_at");
+  if (error) {
+    const old = /secret|settings|Could not find the table/.test(error.message);
+    return NextResponse.json({ error: old ? "Run supabase/workspaces.sql in Supabase to turn on integrations." : error.message }, { status: old ? 503 : 500 });
   }
+  return NextResponse.json({ integrations: data ?? [] });
 }
 
-// POST /api/integrations
-// Body: { workspace_id, tool, project_key, type_map, priority_map, field_map }
+/** POST /api/integrations { tool, secret, ... } : checks the login with the tool, then saves it. */
 export async function POST(req: NextRequest) {
   try {
-    const {
-      workspace_id,
-      tool,
-      project_key,
-      type_map = {},
-      priority_map = {},
-      field_map = {},
-    } = await req.json();
+    const form = await req.json();
+    const tool = form.tool as Tool;
+    if (!TOOLS.includes(tool)) return NextResponse.json({ error: "Helm does not connect to that tool yet." }, { status: 400 });
+    const { settings, secret } = readForm(tool, form);
+    const checked = await connect(tool, settings, secret);
 
-    if (!workspace_id || !tool) {
-      return NextResponse.json(
-        { error: "workspace_id and tool are required" },
-        { status: 400 }
-      );
-    }
-
+    const { error: gone } = await supabase.from("integration_configs").delete().eq("tool", tool);
+    if (gone) throw new Error(gone.message);
     const { data, error } = await supabase
       .from("integration_configs")
-      .insert({
-        workspace_id,
-        tool,
-        project_key: project_key || null,
-        type_map,
-        priority_map,
-        field_map,
-      })
-      .select()
+      .insert({ tool, project_key: checked.project ?? checked.projectId ?? null, settings: checked, secret: seal(secret), health_status: "ok", last_sync_at: isTaskTool(tool) ? null : new Date().toISOString() })
+      .select(SHOWN)
       .single();
-
-    if (error) {
-      if (error.message.includes("Could not find the table")) {
-        return NextResponse.json(
-          { error: "The Integrations table is missing. Run supabase/integrations.sql in Supabase first." },
-          { status: 503 }
-        );
-      }
-      throw new Error(error.message);
-    }
+    if (error) throw new Error(error.message);
     return NextResponse.json({ integration: data }, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch (e) {
+    if (e instanceof ToolError) return NextResponse.json({ error: e.message }, { status: 400 });
+    console.error("Connecting a tool failed:", e);
+    return NextResponse.json({ error: "Could not save this connection. Please try again." }, { status: 500 });
   }
 }

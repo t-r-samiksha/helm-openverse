@@ -16,15 +16,10 @@
  * meeting title) is read live from items/meetings at query time, so an item
  * a reviewer later quarantines drops out of search immediately.
  */
-import { createClient } from "@supabase/supabase-js";
+import { supabase as scoped } from "@/lib/db";
 import { withRetry } from "@/lib/retry";
 
-function db() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
-  );
-}
+const db = () => scoped;
 
 // supabase-js reports failures (including network drops, "fetch failed") as
 // a returned `error`, not a throw. Convert to a throw and retry transient

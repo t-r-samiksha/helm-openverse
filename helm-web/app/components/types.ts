@@ -34,6 +34,7 @@ export type Item = {
   supersedes_hint: string | null;
   supersedes_id: string | null;
   enkrypt_checks?: ItemChecks | null;
+  external_links?: Record<string, { key: string; url: string }> | null;
   review_reason?: string | null;
   created_at: string;
 };

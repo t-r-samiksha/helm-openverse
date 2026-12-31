@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
 import { AGENT_PROMPTS } from "../route";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 // PUT /api/admin/prompts/[agentId] — persist a prompt override to agent_prompts
 // and record a version in audit_logs.
@@ -18,9 +14,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ agen
     }
     const name = AGENT_PROMPTS.find((a) => a.agentId === agentId)?.name ?? agentId;
 
+    await supabase.from("agent_prompts").delete().eq("agent_id", agentId);
     const { error } = await supabase
       .from("agent_prompts")
-      .upsert({ agent_id: agentId, name, prompt, updated_at: new Date().toISOString() });
+      .insert({ agent_id: agentId, name, prompt, updated_at: new Date().toISOString() });
     if (error) {
       if (error.message.includes("Could not find the table")) {
         return NextResponse.json(

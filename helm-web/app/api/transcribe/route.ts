@@ -1,3 +1,4 @@
+import { demoLimit } from "@/lib/demo";
 import { NextRequest, NextResponse } from "next/server";
 import { addSpeakerLabels, unlabeledTranscript, whisperSegments } from "@/lib/diarize";
 
@@ -8,6 +9,8 @@ const ALLOWED_TYPES = new Set(["audio/mpeg", "audio/wav", "audio/mp4", "audio/we
 const MAX_BYTES = 25 * 1024 * 1024; // Groq hard limit
 
 export async function POST(req: NextRequest) {
+  const full = await demoLimit(req);
+  if (full) return full;
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
     return NextResponse.json({ error: "GROQ_API_KEY is not configured" }, { status: 500 });

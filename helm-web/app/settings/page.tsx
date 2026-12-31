@@ -5,7 +5,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Plug, Brain } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { PROJECT_ID } from "../lib/project";
+import { renameWorkspace, useWorkspace } from "../lib/project";
+import InviteCard from "../components/settings/InviteCard";
 
 type Project = { id: string; name: string; description: string | null };
 type User = { id: string; name: string; email: string; role: string };
@@ -15,13 +16,12 @@ type Health = { services: Record<string, ServiceHealth> } | null;
 const ROLES = ["employee", "manager", "vp"];
 
 export default function SettingsPage() {
+  const demo = useWorkspace()?.isDemo ?? false;
   const [project, setProject] = useState<Project | null>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [savingProject, setSavingProject] = useState(false);
   const [users, setUsers] = useState<User[]>([]);
-  const [slackUrl, setSlackUrl] = useState("");
-  const [emailOn, setEmailOn] = useState(true);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -60,9 +60,6 @@ export default function SettingsPage() {
       setName(proj?.name ?? "");
       setDescription(proj?.description ?? "");
       setUsers((usersRes.data as User[]) ?? []);
-      // Notification prefs aren't in the schema yet — persist locally for now.
-      setSlackUrl(localStorage.getItem("helm.slackUrl") ?? "");
-      setEmailOn(localStorage.getItem("helm.emailOn") !== "false");
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : "Failed to load settings.");
     } finally {
@@ -92,13 +89,17 @@ export default function SettingsPage() {
       ({ error } = await supabase.from("projects").update({ name: name.trim() }).eq("id", project.id));
     }
     setSavingProject(false);
+    if (!error) renameWorkspace(name.trim());
     flash(error ? `Error: ${error.message}` : "Workspace saved");
   }
 
   async function changeRole(userId: string, role: string) {
     setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
-    const { error } = await supabase.from("users").update({ role }).eq("id", userId);
-    flash(error ? `Error: ${error.message}` : "Role updated");
+    const before = users.find((u) => u.id === userId)?.role;
+    const { data, error } = await supabase.from("users").update({ role }).eq("id", userId).select("id");
+    if (!error && data?.length) return flash("Role updated");
+    setUsers((prev) => prev.map((u) => (u.id === userId && before ? { ...u, role: before } : u)));
+    flash(error ? `Error: ${error.message}` : "You can't change this role.");
   }
 
   async function removeUser(user: User) {
@@ -110,12 +111,6 @@ export default function SettingsPage() {
     }
     setUsers((prev) => prev.filter((u) => u.id !== user.id));
     flash("Member removed");
-  }
-
-  function saveNotifs() {
-    localStorage.setItem("helm.slackUrl", slackUrl);
-    localStorage.setItem("helm.emailOn", String(emailOn));
-    flash("Notification preferences saved");
   }
 
   if (loading) {
@@ -176,14 +171,11 @@ export default function SettingsPage() {
             </Labeled>
             <button
               onClick={saveProject}
-              disabled={savingProject}
+              disabled={savingProject || demo || !name.trim()}
               className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
             >
               {savingProject ? "Saving…" : "Save workspace"}
             </button>
-            <p className="pt-1 font-mono text-xs text-slate-600">
-              workspace id: {PROJECT_ID}
-            </p>
           </div>
         ) : (
           <p className="text-sm text-slate-500">No workspace found.</p>
@@ -201,7 +193,7 @@ export default function SettingsPage() {
             <HealthRow label="Helm Verifier" s={health.services.verifier} />
             <HealthRow label={`Gemini (${health.services.gemini?.model ?? "—"})`} s={health.services.gemini} />
             <HealthRow label={`Groq (Whisper + ${health.services.groq?.model ?? "LLM"})`} s={health.services.groq} />
-            <HealthRow label="Slack webhook" s={health.services.slack} />
+            <HealthRow label="Email" s={health.services.email} />
           </div>
         )}
       </Section>
@@ -221,6 +213,7 @@ export default function SettingsPage() {
 
       {/* Team */}
       <Section title="Team members">
+        <InviteCard />
         {users.length === 0 ? (
           <p className="text-sm text-slate-500">No members yet.</p>
         ) : (
@@ -234,6 +227,8 @@ export default function SettingsPage() {
                 <div className="flex shrink-0 items-center gap-2">
                   <select
                     value={u.role}
+                    disabled={demo}
+                    aria-label={`Role of ${u.name}`}
                     onChange={(e) => changeRole(u.id, e.target.value)}
                     className="rounded-lg border border-slate-700 bg-slate-950 px-2 py-1 text-xs capitalize text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
                   >
@@ -243,6 +238,7 @@ export default function SettingsPage() {
                   </select>
                   <button
                     onClick={() => removeUser(u)}
+                    hidden={demo}
                     className="rounded-lg px-2 py-1 text-xs text-red-400 hover:bg-red-950"
                   >
                     Remove
@@ -252,27 +248,6 @@ export default function SettingsPage() {
             ))}
           </div>
         )}
-      </Section>
-
-      {/* Notifications */}
-      <Section title="Notifications">
-        <div className="space-y-3">
-          <Labeled label="Slack webhook URL">
-            <input
-              value={slackUrl}
-              onChange={(e) => setSlackUrl(e.target.value)}
-              placeholder="https://hooks.slack.com/services/…"
-              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </Labeled>
-          <label className="flex items-center gap-2 text-sm text-slate-300">
-            <input type="checkbox" checked={emailOn} onChange={(e) => setEmailOn(e.target.checked)} className="h-4 w-4" />
-            Email notifications
-          </label>
-          <button onClick={saveNotifs} className="rounded-lg bg-blue-600 px-4 py-1.5 text-sm font-medium text-white hover:bg-blue-700">
-            Save preferences
-          </button>
-        </div>
       </Section>
 
       {/* Security & compliance */}
@@ -298,7 +273,7 @@ export default function SettingsPage() {
           <Plug className="text-blue-400" size={20} />
           <div>
             <p className="text-sm font-medium text-white">Integrations</p>
-            <p className="text-xs text-slate-500">How tasks look in Jira, Asana and more</p>
+            <p className="text-xs text-slate-500">Jira, Asana, Linear, Slack and Teams</p>
           </div>
         </Link>
         <Link href="/settings/intelligence" className="flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900 p-4 hover:border-slate-600">

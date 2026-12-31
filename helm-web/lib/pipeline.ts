@@ -6,7 +6,7 @@
  *
  * It is plain sequential code: only extraction and linking need an LLM.
  */
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
 import { google } from "@ai-sdk/google";
 import { embedMany } from "ai";
 import { adaptionChat, hasAdaption } from "@/lib/adaption";
@@ -26,10 +26,6 @@ import { resolveDeadline } from "@/lib/deadline";
 import { applyEvidence, checkEvidence, type Check, type ReviewState } from "@/lib/evidence";
 import { judgeRelations, type RelItem } from "@/lib/relations";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 export const DEFAULT_PROJECT_ID = "a1b2c3d4-0000-0000-0000-000000000001";
 const embeddingModel = google.textEmbeddingModel("gemini-embedding-001");
 

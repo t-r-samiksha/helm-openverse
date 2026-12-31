@@ -1,14 +1,10 @@
-﻿import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { NextRequest, NextResponse } from "next/server";
+import { supabase } from "@/lib/db";
 import { google } from "@ai-sdk/google";
 import { embedMany } from "ai";
 import { randomUUID } from "crypto";
 import { upsertDocumentChunks } from "@/lib/vector-store";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 const embeddingModel = google.textEmbeddingModel("gemini-embedding-001");
 

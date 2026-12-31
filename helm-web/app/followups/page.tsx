@@ -100,6 +100,8 @@ export default function FollowupsPage() {
         showToast("ok", "Follow-up rejected — nothing was sent.");
       } else if (data.email_sent) {
         showToast("ok", `Approved & emailed to ${data.sent_to}.`);
+      } else if (data.sent_to?.endsWith(".example")) {
+        showToast("ok", "Approved. In the demo, no email is sent.");
       } else if (data.sent_to) {
         showToast("err", `Approved and logged, but the email to ${data.sent_to} failed to send.`);
       } else {

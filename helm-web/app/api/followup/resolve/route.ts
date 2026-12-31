@@ -1,13 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
 import { requireLead } from "@/lib/auth";
 import { followupRuns, type FollowupRun } from "@/lib/mastra";
 import { sendEmail } from "@/lib/mailer";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 // Resolve the owner's email for a follow-up. Prefers the item's own owner_email
 // (populated at extraction time when the column exists), then falls back to a

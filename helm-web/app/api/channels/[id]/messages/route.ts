@@ -1,12 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { supabase } from "@/lib/db";
 import { requireUser } from "@/lib/auth";
 import { visibleChannelIds } from "@/lib/channel-access";
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-);
 
 // GET /api/channels/[id]/messages?limit=50&cursor=<created_at>
 export async function GET(
