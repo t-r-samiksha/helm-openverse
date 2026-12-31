@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { body, display } from "../components/landing/fonts";
+import { ShipWheel } from "lucide-react";
+import { face } from "../components/landing/fonts";
+import Threads from "../components/landing/Threads";
 import s from "../components/landing/landing.module.css";
 
 export const metadata: Metadata = {
@@ -9,9 +11,10 @@ export const metadata: Metadata = {
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`${s.page} ${s.auth} ${display.variable} ${body.variable}`}>
+    <div className={`${s.page} ${s.auth} ${face.variable}`}>
       <aside className={s.authSide}>
-        <Link href="/" className={s.logo}><span aria-hidden>⎈</span> Helm</Link>
+        <Threads />
+        <Link href="/" className={s.logo}><ShipWheel size={26} aria-hidden />Helm</Link>
         <blockquote><mark className={s.mark}>“I&apos;ll have it ready by Friday.”</mark> Helm remembers who said it, and helps make it happen.</blockquote>
         <p>Where meetings turn into finished work.</p>
       </aside>
