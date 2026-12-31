@@ -1,20 +1,17 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Menu, ShipWheel, X } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { face } from "./fonts";
 import FoolHelm from "./FoolHelm";
 import { Person } from "./people";
 import Product from "./Product";
+import { SiteFooter, SiteHeader } from "./Site";
 import Unblock from "./Unblock";
 import { INTEGRATIONS, PLANS, ROADMAP, USE_CASES } from "./content";
 import { LOGOS } from "./logos";
 import s from "./landing.module.css";
 
-const NAV = [["#product", "Product"], ["#use-cases", "Use cases"], ["#integrations", "Integrations"], ["#roadmap", "Roadmap"], ["#pricing", "Pricing"]];
-
-const Logo = () => <Link href="/" className={s.logo}><ShipWheel size={26} aria-hidden />Helm</Link>;
 const Actions = () => (
   <div className={s.actions}>
     <Link href="/login?demo=1" className={s.primary}>Try the live demo</Link>
@@ -23,24 +20,10 @@ const Actions = () => (
 );
 
 export default function Landing() {
-  const [menu, setMenu] = useState(false);
-
   return (
     <div className={`${s.page} ${face.variable}`}>
       <a href="#main" className={s.skip}>Skip to content</a>
-      <header className={s.header}>
-        <div>
-          <Logo />
-          <nav className={s.nav} data-open={menu} aria-label="Main" onClick={() => setMenu(false)}>
-            {NAV.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
-          </nav>
-          <Link href="/login" className={s.signin}>Sign in</Link>
-          <Link href="/signup" className={s.primary}>Create account</Link>
-          <button type="button" className={s.menu} aria-label={menu ? "Close menu" : "Open menu"} aria-expanded={menu} onClick={() => setMenu(!menu)}>
-            {menu ? <X /> : <Menu />}
-          </button>
-        </div>
-      </header>
+      <SiteHeader />
 
       <main id="main">
         <section className={s.hero}>
@@ -135,12 +118,13 @@ export default function Landing() {
               </li>
             ))}
           </ul>
+          <p className={s.more}><Link href="/docs/integrations">See how to connect each one</Link></p>
         </section>
 
         <section className={s.control}>
           <h2>You stay in control</h2>
           <ul>
-            <li><b>Nothing sends itself</b>Every follow-up waits for a person to approve it.</li>
+            <li><b>Follow-ups wait for you</b>Helm writes them. A person approves each one before it is sent.</li>
             <li><b>Private stays private</b>Private chats are visible only to the people in them.</li>
             <li><b>The right access</b>Members and team leads see different things, checked on the server.</li>
             <li><b>Details are hidden</b>Emails, phone numbers and card numbers are removed before notes are saved.</li>
@@ -174,13 +158,7 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className={s.footer}>
-        <Logo />
-        <nav aria-label="Footer">
-          {NAV.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
-          <a href="https://github.com/t-r-samiksha/helm-openverse">GitHub</a>
-        </nav>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

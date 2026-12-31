@@ -27,6 +27,7 @@ const SERVICE_ROUTES = [
   /^\/api\/reminders\/trigger$/,
   /^\/api\/workflows\/(risk-monitor|reminder|weekly-report)$/,
   /^\/api\/webhooks\//,
+  /^\/api\/cron\/daily$/,
 ];
 
 /** Any signed-in teammate. Everything not listed here needs a lead. */
@@ -69,10 +70,11 @@ function bearer(req: Request): string | null {
 }
 
 function isServiceSecret(token: string): boolean {
-  const secret = process.env.HELM_CRON_SECRET;
-  if (!secret || secret.length < 24) return false; // unset or weak = disabled
   const h = (s: string) => createHash("sha256").update(s).digest();
-  return timingSafeEqual(h(token), h(secret));
+  // HELM_CRON_SECRET is for n8n; Vercel's own daily job sends CRON_SECRET.
+  return [process.env.HELM_CRON_SECRET, process.env.CRON_SECRET].some(
+    (secret) => !!secret && secret.length >= 24 && timingSafeEqual(h(token), h(secret)) // unset or weak = disabled
+  );
 }
 
 function serviceDb() {

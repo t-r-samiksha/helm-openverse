@@ -330,3 +330,5 @@
   .authSide { padding-block: 1.25rem; }
   .authSide blockquote, .authSide > p { display: none; }
 }
+.more { margin-top: 2rem; }
+.more a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 0.25em; }
