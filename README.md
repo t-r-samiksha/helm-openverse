@@ -11,7 +11,7 @@
 
 Create a free workspace for your team, or look around the sample one with a single click. No card, no install.
 
-<a href="https://drive.google.com/file/d/1F4bBvnX2A4MfzkpQCtI9iGUV1lglB4_9/view?usp=sharing"><img src="docs/demo-cover.jpg" alt="Watch the 5-minute Helm demo" width="100%"></a>
+<a href="https://drive.google.com/file/d/1-WfVsRTDZw39P5weicCxKU7KdwmRAGYv/view?usp=sharing"><img src="docs/demo-cover.jpg" alt="Watch the Helm demo, under 3 minutes" width="100%"></a>
 
 [![Mastra](https://img.shields.io/badge/Mastra-Agents%20%C2%B7%20Workflows%20%C2%B7%20Evals-000000?style=for-the-badge)](https://mastra.ai)
 [![pgvector](https://img.shields.io/badge/Supabase%20pgvector-Vector%20Memory-3ECF8E?style=for-the-badge)](https://supabase.com/docs/guides/database/extensions/pgvector)
@@ -342,7 +342,7 @@ Helm/
 
 ## Screenshots / Demo
 
-> **Demo video:** [Watch on Google Drive (5 min)](https://drive.google.com/file/d/1F4bBvnX2A4MfzkpQCtI9iGUV1lglB4_9/view?usp=sharing)   ·   **Live:** [helm-openverse.vercel.app](https://helm-openverse.vercel.app)
+> **Demo video:** [Watch on Google Drive (under 3 min)](https://drive.google.com/file/d/1-WfVsRTDZw39P5weicCxKU7KdwmRAGYv/view?usp=sharing)   ·   **Live:** [helm-openverse.vercel.app](https://helm-openverse.vercel.app)
 
 <table>
 <tr>
