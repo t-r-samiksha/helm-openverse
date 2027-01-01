@@ -274,7 +274,7 @@ The AI that writes the notes never gets the last word. Four checks run around it
 - **Trust only goes down.** Rules and verifier can lower a score, never raise it.
 - **No answer is never a pass.** If a check can't run, the item goes to a person.
 - **Two main AI calls per meeting**, one to write and one to check, under 0.03 Adaption credits together.
-- **Tested on real meetings too.** On 8 recorded meetings from the AMI Meeting Corpus (CC BY 4.0), Helm found 15 of the 20 tasks people had listed. Every mark is in [`tests/real-meetings.json`](helm-web/tests/real-meetings.json).
+- **Tested on real meetings too.** On 8 recorded meetings from the AMI Meeting Corpus (CC BY 4.0), every name Helm put on a matched task was right (13 of 13). Every mark is in [`tests/real-meetings.json`](helm-web/tests/real-meetings.json).
 
 **Why not Enkrypt AI?** Helm used it first. Our plan allowed 10 calls a minute while a 15-item meeting needed about 45, and it judged one quoted line at a time, so it could miss ideas the team later rejected. The scorecard keeps the comparison.
 
