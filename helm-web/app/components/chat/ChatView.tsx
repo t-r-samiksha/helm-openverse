@@ -89,9 +89,11 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       const [
         { data: users, error: usersError },
         { data: memberRows, error: memberError },
+        res,
       ] = await Promise.all([
         supabase.from("users").select("id, name, email, role"),
         supabase.from("channel_members").select("channel_id, user_id"),
+        apiFetch(`/api/channels?project_id=${PROJECT_ID}`),
       ]);
       if (usersError) console.error("Failed to load users directory:", usersError);
       if (memberError) console.error("Failed to load channel_members:", memberError);
@@ -103,7 +105,6 @@ export default function ChatView({ initialChannelId }: { initialChannelId?: stri
       setDirectory(directoryUsers);
       const usersById = new Map(directoryUsers.map((u) => [u.id, u.name]));
 
-      const res = await apiFetch(`/api/channels?project_id=${PROJECT_ID}`);
       const data = await res.json();
       let rawChannels: { id: string; name: string; is_dm: boolean }[] = data.channels ?? [];
 

@@ -67,7 +67,7 @@ async function extract(transcript: string): Promise<ExtractedItem[]> {
     adaptionChat(
       NOTES_MODEL,
       [{ role: "system", content: EXTRACTION_INSTRUCTIONS }, { role: "user", content: transcript }],
-      { maxTokens: 16_000, timeoutMs: 90_000, delaysMs: [5_000] }
+      { maxTokens: 16_000, timeoutMs: 90_000, delaysMs: [5_000], secondTryMs: 30_000 }
     );
   const { reply, items: found } = await firstReadable([hasAdaption() ? adaption : groq, groq]);
 

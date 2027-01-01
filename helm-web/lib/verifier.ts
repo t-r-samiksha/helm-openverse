@@ -94,7 +94,7 @@ export async function askVerifier(transcript: string, claims: Claim[], { delaysM
   if (!claims.length) return [];
   const main = async (some: Claim[]) => {
     const { system, prompt } = verifierPrompt(transcript, some);
-    const reply = await adaptionChat(VERIFIER_MODEL, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens: 24_000, timeoutMs, delaysMs }); // Long meetings need room to think.
+    const reply = await adaptionChat(VERIFIER_MODEL, [{ role: "system", content: system }, { role: "user", content: prompt }], { maxTokens: 24_000, timeoutMs, delaysMs, secondTryMs: 30_000 }); // Long meetings need room to think.
     return readVerdicts(reply, some.length);
   };
   const backup = async (some: Claim[]) => {

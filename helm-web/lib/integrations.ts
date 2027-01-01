@@ -107,6 +107,9 @@ async function linear<T>(secret: string, query: string, variables: object): Prom
 /** Checks the login for real and fills in names. Chat tools get a hello message. */
 export async function connect(tool: Tool, s: Settings, secret: string): Promise<Settings> {
   if (tool === "Jira") {
+    // Atlassian answers a wrong address and a wrong project the same way, so check the address first.
+    const site = await fetch(`https://${s.site}/_edge/tenant_info`, { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    if (site?.status === 404) throw new ToolError(`There is no Jira site at ${s.site}. Open your board and copy the address from your browser.`);
     const p = (await call(tool, `https://${s.site}/rest/api/3/project/${s.project}`, { headers: jiraAuth(s, secret) })) as { name: string };
     return { ...s, label: p.name };
   }

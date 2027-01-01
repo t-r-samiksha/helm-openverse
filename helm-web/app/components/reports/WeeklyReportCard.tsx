@@ -20,7 +20,7 @@ export default function WeeklyReportCard({ report: r }: { report: WeeklyReport }
     <article className="rounded-2xl border border-line p-6 md:p-8">
       <p className="text-sm text-soft">{niceDate(r.week_start)} to {niceDate(r.week_end)}</p>
       <h2 className="mt-1 max-w-[30ch] text-2xl leading-snug font-semibold text-ink">
-        {total ? `${r.tasks_completed} of ${total} tasks finished` : "No tasks this week"}, from {r.meetings_count} {r.meetings_count === 1 ? "meeting" : "meetings"}
+        {r.meetings_count} {r.meetings_count === 1 ? "meeting" : "meetings"}, {total ? `${r.tasks_completed} ${r.tasks_completed === 1 ? "task" : "tasks"} finished, ${r.tasks_pending} still to do` : "no tasks"}
       </h2>
       {total > 0 && <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-fill"><div className="h-full rounded-full bg-ok" style={{ width: `${(r.tasks_completed / total) * 100}%` }} /></div>}
 

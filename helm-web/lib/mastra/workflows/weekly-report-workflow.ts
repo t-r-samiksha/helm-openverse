@@ -60,7 +60,7 @@ const aggregateStep = createStep({
       week_end: periodEnd.slice(0, 10),
       meetings_count: report.meetings_count,
       tasks_completed: report.items_completed,
-      tasks_pending: report.items_pending,
+      tasks_pending: report.items_pending + report.items_at_risk, // everything still to do
       major_decisions: report.major_decisions,
       meeting_roi_scores: report.meeting_roi_scores,
     });
