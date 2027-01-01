@@ -134,60 +134,52 @@ function LeadHome({ name, toggle }: { name: string; toggle: React.ReactNode }) {
 
   return (
     <Page wide title={title} intro={intro} actions={<><Listen text={spoken} />{toggle}</>}>
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <section className="flex flex-col rounded-2xl bg-night p-6 text-paper md:p-7">
-          {start ? (
-            <>
-              <h2 className="text-[#c6cfea]">Start here</h2>
-              <Link href={`/items/${start.id}`} className="mt-1.5 text-2xl leading-snug font-semibold hover:underline md:text-[1.7rem]">{start.text}</Link>
-              <p className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[#c6cfea]">
-                <span className="inline-flex items-center gap-2"><Avatar name={start.owner} size={24} />{start.owner ?? "No owner"}</span>
-                <span className="[&_*]:text-[#ffb3ac]"><Due item={start} /></span>
+      <section aria-label="Start here" className="rounded-2xl border border-line p-5">
+        {start ? (
+          <div className="flex flex-wrap items-start gap-x-4 gap-y-4">
+            <Avatar name={start.owner} size={36} />
+            <div className="min-w-0 flex-1 basis-80">
+              <Link href={`/items/${start.id}`} className="text-lg leading-snug font-semibold text-ink hover:underline">{start.text}</Link>
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-soft">
+                <Due item={start} />
+                {held.length > 0 && <span className="font-medium text-ink">Holding up {count(held.length, "other task")}</span>}
               </p>
-              {start.source_quote && <p className="mt-4"><Said>{start.source_quote}</Said><span className="ml-3 text-sm text-[#a9b4d6]">{meetingOf.get(start.meeting_id)?.title}</span></p>}
-              {held.length > 0 && (
-                <div className="mt-5">
-                  <p className="text-[#c6cfea]">{count(held.length, "task is", "tasks are")} waiting for it:</p>
-                  <ul className="mt-2 flex flex-wrap gap-2">
-                    {held.map((h) => <li key={h.id} className="max-w-full"><Link href={`/items/${h.id}`} className="flex items-center gap-2 rounded-lg bg-paper/10 px-3 py-2 text-sm hover:bg-paper/20"><Avatar name={h.owner} size={20} /><span className="line-clamp-2">{h.text}</span></Link></li>)}
-                  </ul>
-                </div>
-              )}
-              <div className="mt-auto flex flex-wrap gap-2 pt-6">
-                <button onClick={() => nudge(start)} disabled={!!busy} className={`${btn.primary} !bg-paper !text-ink hover:!bg-[#dfe6ff]`}>{busy === start.id ? "Writing..." : `Write a follow-up${start.owner ? ` to ${start.owner}` : ""}`}</button>
-                <Link href={`/items/${start.id}`} className={`${btn.quiet} !text-paper hover:!bg-paper/10`}>Open the task</Link>
-              </div>
-            </>
-          ) : (
-            <>
-              <h2 className="text-2xl font-semibold">Nothing is late or stuck</h2>
-              <p className="mt-2 max-w-[44ch] text-[#c6cfea]">Good moment to get the next meeting ready.</p>
-              <div className="mt-auto pt-6"><Link href="/meetings/next" className={`${btn.primary} !bg-paper !text-ink hover:!bg-[#dfe6ff]`}>Get the opener</Link></div>
-            </>
-          )}
-        </section>
+              {start.source_quote && <p className="mt-2.5 text-sm"><Said>{start.source_quote}</Said><span className="ml-2.5 text-soft">{meetingOf.get(start.meeting_id)?.title}</span></p>}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/items/${start.id}`} className={btn.quiet}>Open</Link>
+              <button onClick={() => nudge(start)} disabled={!!busy} className={btn.primary}>{busy === start.id ? "Writing..." : `Write a follow-up${start.owner ? ` to ${start.owner}` : ""}`}</button>
+            </div>
+            {held.length > 0 && (
+              <ul className="flex w-full flex-wrap gap-x-8 gap-y-2 border-t border-line pt-3.5 text-sm">
+                {held.slice(0, 3).map((h) => <li key={h.id} className="min-w-0 flex-1 basis-64"><Link href={`/items/${h.id}`} className="flex items-center gap-2 text-ink-2 hover:underline"><Avatar name={h.owner} size={20} /><span className="truncate">{h.text}</span></Link></li>)}
+              </ul>
+            )}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p><span className="block text-lg font-semibold text-ink">Nothing is late or stuck</span><span className="text-soft">Good moment to get the next meeting ready.</span></p>
+            <Link href="/meetings/next" className={btn.primary}>Get the opener</Link>
+          </div>
+        )}
+      </section>
 
-        <section className="rounded-2xl bg-panel p-3">
-          <h2 className="px-3 pt-3 pb-1 text-lg font-semibold text-ink">Waiting for you</h2>
-          <ul>
-            {waiting.map((w) => (
-              <li key={w.href}>
-                <Link href={w.href} className="group flex items-center gap-4 rounded-xl px-3 py-3.5 hover:bg-page">
-                  <w.icon size={22} className={w.n ? "text-brand" : "text-soft"} aria-hidden />
-                  <span className="min-w-0 flex-1">
-                    <span className={`block ${w.n ? "font-semibold text-ink" : "text-soft"}`}>{w.n || (w.label === "to check" ? "Nothing" : "No")} {w.label}</span>
-                    {w.n > 0 && <span className="block text-sm text-soft">{w.hint}</span>}
-                  </span>
-                  <ArrowRight size={18} className="text-soft opacity-0 group-hover:opacity-100" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <Link href="/meetings/next" className="mx-3 mt-1 mb-2 block border-t border-line pt-3.5 text-sm font-semibold text-brand hover:underline">Get the opener for your next meeting</Link>
-        </section>
-      </div>
+      <ul aria-label="Waiting for you" className="mt-4 grid gap-3 sm:grid-cols-3">
+        {waiting.map((w) => (
+          <li key={w.href}>
+            <Link href={w.href} className="group flex h-full items-center gap-3 rounded-xl bg-panel px-4 py-3 hover:bg-fill">
+              <w.icon size={20} className={w.n ? "text-brand" : "text-soft"} aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className={`block ${w.n ? "font-semibold text-ink" : "text-soft"}`}>{w.n || (w.label === "to check" ? "Nothing" : "No")} {w.label}</span>
+                {w.n > 0 && <span className="block text-sm text-soft">{w.hint}</span>}
+              </span>
+              <ArrowRight size={17} className="text-soft opacity-0 group-hover:opacity-100" aria-hidden />
+            </Link>
+          </li>
+        ))}
+      </ul>
 
-      <section className="mt-10">
+      <section className="mt-8">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-semibold text-ink">The next seven days</h2>
           <button onClick={checkDates} disabled={!!busy} className={btn.quiet}><RefreshCw size={16} className={busy === "scan" ? "animate-spin" : ""} aria-hidden />{busy === "scan" ? "Checking..." : "Check deadlines now"}</button>
@@ -220,7 +212,7 @@ function LeadHome({ name, toggle }: { name: string; toggle: React.ReactNode }) {
           )}
         </section>
         <section>
-          <h2 className="text-xl font-semibold text-ink">Recent meetings</h2>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4"><h2 className="text-xl font-semibold text-ink">Recent meetings</h2><Link href="/meetings/next" className="text-sm font-semibold text-brand hover:underline">Get the next opener</Link></div>
           <ul className="mt-2 divide-y divide-line">
             {data.meetings.slice(0, 4).map((m) => {
               const found = data.items.filter((i) => i.meeting_id === m.id);
